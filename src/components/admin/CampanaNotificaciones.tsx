@@ -1,3 +1,4 @@
+// src/components/admin/CampanaNotificaciones.tsx
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -58,6 +59,11 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
   const [noLeidas, setNoLeidas] = useState(pendientesInicial)
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
+  const botonRef = useRef<HTMLButtonElement>(null)
+  // Posición vertical del panel en móvil (px desde el borde superior de
+  // la pantalla), calculada al abrir a partir de la campana. La barra
+  // superior no es `sticky`, así que no se puede asumir una altura fija.
+  const [topMovil, setTopMovil] = useState(60)
   const recargaPendiente = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const cargar = useCallback(async () => {
@@ -86,17 +92,39 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
 
   // Cerrar al hacer click fuera
   useEffect(() => {
-    function handleClick(e: MouseEvent) {
+    function handleClick(e: MouseEvent | TouchEvent) {
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
         setOpen(false)
       }
     }
-    if (open) document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    // Si la página se desplaza (fuera del propio panel), se cierra:
+    // en móvil el panel es `fixed` y quedaría separado de la campana.
+    function handleScroll(e: Event) {
+      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) return
+      setOpen(false)
+    }
+    if (open) {
+      document.addEventListener('mousedown', handleClick)
+      document.addEventListener('touchstart', handleClick)
+      document.addEventListener('keydown', handleKey)
+      window.addEventListener('scroll', handleScroll, true)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      document.removeEventListener('touchstart', handleClick)
+      document.removeEventListener('keydown', handleKey)
+      window.removeEventListener('scroll', handleScroll, true)
+    }
   }, [open])
 
   async function handleAbrir() {
     const nuevoEstado = !open
+    if (nuevoEstado && botonRef.current) {
+      setTopMovil(Math.round(botonRef.current.getBoundingClientRect().bottom + 10))
+    }
     setOpen(nuevoEstado)
     if (nuevoEstado && noLeidas > 0) {
       // Marcar como leidas en la base de datos de inmediato (optimista
@@ -111,6 +139,7 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
   return (
     <div ref={panelRef} className="relative">
       <button
+        ref={botonRef}
         onClick={handleAbrir}
         className="relative w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
         aria-label={noLeidas > 0 ? `${noLeidas} notificaciones nuevas` : 'Notificaciones'}
@@ -127,7 +156,17 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 w-80 rounded-2xl border border-border bg-card shadow-lg z-50 overflow-hidden">
+        // Móvil: panel fijo bajo la barra superior, con 12px de margen a
+        // cada lado (antes era `absolute right-0 w-80` anclado a la
+        // campana, que en pantallas angostas se salía por la izquierda
+        // y dejaba el texto cortado). Desde `sm`: dropdown de 320px
+        // anclado a la campana, como antes.
+        <div
+          role="dialog"
+          aria-label="Notificaciones"
+          style={{ '--campana-top': `${topMovil}px` } as React.CSSProperties}
+          className="fixed inset-x-3 top-[var(--campana-top)] z-50 overflow-hidden rounded-2xl border border-border bg-card shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-80 sm:shadow-lg"
+        >
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
             <p className="text-sm font-semibold text-foreground">Notificaciones</p>
             <Link
@@ -148,7 +187,7 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
               <p className="text-xs text-muted-foreground">Sin notificaciones aún</p>
             </div>
           ) : (
-            <ul className="divide-y divide-border max-h-80 overflow-y-auto">
+            <ul className="max-h-[min(20rem,60vh)] divide-y divide-border overflow-y-auto overscroll-contain">
               {alertas.map(a => (
                 <li
                   key={a.id}
@@ -161,7 +200,7 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
                     </svg>
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm leading-snug text-foreground">
+                    <p className="break-words text-sm leading-snug text-foreground">
                       {TIPOS_LABEL[a.tipo] ?? a.tipo}
                       {a.cliente?.nombre ? ` — ${a.cliente.nombre}` : ''}
                     </p>

@@ -1,7 +1,10 @@
+// src/components/reserva/ReservaStep2Fecha.tsx
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useReserva } from '@/hooks/useReserva'
+import { ROUTES } from '@/constants'
 
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab']
 const MESES = [
@@ -15,11 +18,23 @@ function isoToLocal(iso: string) {
 
 interface Props {
   fechasDisponibles: string[]
+  /** true mientras se consultan los días disponibles */
+  cargando?: boolean
+  /** true si la consulta falló (red, límite de peticiones, etc.) */
+  error?: boolean
+  onReintentar?: () => void
   onNext: () => void
   onBack: () => void
 }
 
-export function ReservaStep2Fecha({ fechasDisponibles, onNext, onBack }: Props) {
+export function ReservaStep2Fecha({
+  fechasDisponibles,
+  cargando = false,
+  error = false,
+  onReintentar,
+  onNext,
+  onBack,
+}: Props) {
   const { fechaSeleccionada, setFecha, duracionTotal } = useReserva()
 
   const disponiblesSet = new Set(fechasDisponibles)
@@ -76,10 +91,60 @@ export function ReservaStep2Fecha({ fechasDisponibles, onNext, onBack }: Props) 
         </p>
       </div>
 
+      {/* Estado de carga — evita que el cliente crea que "no hay cupos"
+          mientras todavía se están consultando los días disponibles. */}
+      {cargando && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium"
+          style={{ background: 'rgba(197,160,89,0.10)', color: 'var(--pub-gold-strong)' }}
+        >
+          <svg
+            className="h-4 w-4 shrink-0 animate-spin"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+          <span>Buscando días disponibles…</span>
+        </div>
+      )}
+
+      {/* Error de carga — con opción de reintentar */}
+      {!cargando && error && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+          style={{
+            background: 'rgba(239,68,68,0.08)',
+            border: '1px solid rgba(239,68,68,0.25)',
+            color: '#fca5a5',
+          }}
+        >
+          <span>No pudimos cargar los días disponibles. Revisa tu conexión e intenta de nuevo.</span>
+          {onReintentar && (
+            <button
+              type="button"
+              onClick={onReintentar}
+              className="shrink-0 rounded-full border px-4 py-2 text-sm font-semibold"
+              style={{ borderColor: 'rgba(252,165,165,0.5)', color: '#fecaca' }}
+            >
+              Reintentar
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Calendario */}
       <div
         className="rounded-2xl border overflow-hidden"
         style={{ borderColor: 'rgba(245, 245, 245,0.2)' }}
+        aria-busy={cargando}
       >
         {/* Header mes */}
         <div
@@ -134,6 +199,22 @@ export function ReservaStep2Fecha({ fechasDisponibles, onNext, onBack }: Props) 
           {celdas.map((day, i) => {
             if (!day) return <div key={i} />
 
+            // Mientras carga: círculos con "shimmer" en lugar de días
+            // grises, para que no parezca que no hay disponibilidad.
+            if (cargando) {
+              return (
+                <div
+                  key={i}
+                  aria-hidden="true"
+                  className="aspect-square rounded-full animate-pulse"
+                  style={{
+                    background: 'rgba(197,160,89,0.16)',
+                    animationDelay: `${(i % 7) * 90}ms`,
+                  }}
+                />
+              )
+            }
+
             const iso = isoDelDia(day)
             const disponible = disponiblesSet.has(iso)
             const seleccionado = fechaSeleccionada === iso
@@ -180,7 +261,7 @@ export function ReservaStep2Fecha({ fechasDisponibles, onNext, onBack }: Props) 
       </div>
 
       {/* Leyenda */}
-      <div className="flex items-center gap-5 text-xs" style={{ color: 'var(--pub-text-muted)' }}>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--pub-text-muted)' }}>
         <span className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded-full" style={{ background: 'linear-gradient(135deg, var(--pub-gold), var(--pub-gold-strong))' }} />
           Seleccionado
@@ -194,6 +275,24 @@ export function ReservaStep2Fecha({ fechasDisponibles, onNext, onBack }: Props) 
           Sin disponibilidad
         </span>
       </div>
+
+      {/* Sin ningún día disponible (ya terminó de cargar, sin error) */}
+      {!cargando && !error && fechasDisponibles.length === 0 && (
+        <div
+          className="rounded-xl p-4 text-sm"
+          style={{ background: 'rgba(245,245,245,0.06)', color: 'var(--pub-text-muted)' }}
+        >
+          Por ahora no hay días con cupo para esta duración.{' '}
+          <Link
+            href={ROUTES.listaEspera}
+            className="font-semibold underline underline-offset-2"
+            style={{ color: 'var(--pub-gold-strong)' }}
+          >
+            Únete a la lista de espera
+          </Link>{' '}
+          y te avisamos apenas se libere uno.
+        </div>
+      )}
 
       {/* Fecha seleccionada */}
       {fechaSeleccionada && (
@@ -230,7 +329,7 @@ export function ReservaStep2Fecha({ fechasDisponibles, onNext, onBack }: Props) 
         <button
           type="button"
           onClick={onNext}
-          disabled={!fechaSeleccionada}
+          disabled={!fechaSeleccionada || cargando}
           className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold text-[var(--pub-on-gold)] transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
           style={{
             background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)',

@@ -1,6 +1,7 @@
+// src/components/admin/calendario/CalendarioShell.tsx
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CitaCalendario } from '@/types'
 import { useCitasRealtime } from '@/hooks/useCitasRealtime'
@@ -8,7 +9,8 @@ import { VistaDia } from './VistaDia'
 import { VistaSemana } from './VistaSemana'
 import { VistaMes } from './VistaMes'
 import { ModalNuevaCita } from './ModalNuevaCita'
-import { hoyISO } from '@/lib/date-utils'
+import { hoyISO, sumarDias } from '@/lib/date-utils'
+import { actionGetCitasRango } from '@/app/actions/admin-calendario'
 
 // ============================================================
 // CalendarioShell.tsx — Fase 18
@@ -21,15 +23,75 @@ type Vista = 'dia' | 'semana' | 'mes'
 interface Props {
   citasIniciales: CitaCalendario[]
   fechaInicial: string
+  /** Rango (YYYY-MM-DD) que ya viene cargado desde el servidor */
+  rangoInicial?: { desde: string; hasta: string }
 }
 
-export function CalendarioShell({ citasIniciales, fechaInicial }: Props) {
+// ── Helpers de fecha (YYYY-MM-DD, sin depender de la zona horaria) ──
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+function inicioMes(iso: string) {
+  return `${iso.slice(0, 8)}01`
+}
+
+function finMes(iso: string) {
+  const [y, m] = iso.split('-').map(Number)
+  return `${y}-${pad2(m)}-${pad2(new Date(Date.UTC(y, m, 0)).getUTCDate())}`
+}
+
+/** Suma meses conservando el día; si no existe (31 -> mes de 30), usa el último día del mes. */
+function sumarMeses(iso: string, n: number) {
+  const [y, m, d] = iso.split('-').map(Number)
+  const total = y * 12 + (m - 1) + n
+  const ny = Math.floor(total / 12)
+  const nm = total % 12
+  const ultimo = new Date(Date.UTC(ny, nm + 1, 0)).getUTCDate()
+  return `${ny}-${pad2(nm + 1)}-${pad2(Math.min(d, ultimo))}`
+}
+
+export function CalendarioShell({ citasIniciales, fechaInicial, rangoInicial }: Props) {
   const router = useRouter()
-  const [vista, setVista] = useState<Vista>('semana')
+  // La vista por defecto es "Día" (lo que la administradora usa más).
+  const [vista, setVista] = useState<Vista>('dia')
   const [fechaActual, setFechaActual] = useState(fechaInicial)
   const [citas, setCitas] = useState<CitaCalendario[]>(citasIniciales)
   const [slotSeleccionado, setSlotSeleccionado] = useState<{ fecha: string; hora: string } | null>(null)
   const [modalAbierto, setModalAbierto] = useState(false)
+  const [cargandoRango, setCargandoRango] = useState(false)
+  const rangoCargado = useRef(
+    rangoInicial ?? { desde: inicioMes(sumarMeses(fechaInicial, -1)), hasta: finMes(sumarMeses(fechaInicial, 1)) },
+  )
+
+  // ── Carga bajo demanda: si se navega fuera del rango ya cargado ──
+  useEffect(() => {
+    const necesitaDesde = sumarDias(inicioMes(fechaActual), -7)
+    const necesitaHasta = sumarDias(finMes(fechaActual), 7)
+    const { desde, hasta } = rangoCargado.current
+    if (necesitaDesde >= desde && necesitaHasta <= hasta) return
+
+    let cancelado = false
+    const pedirDesde = inicioMes(sumarMeses(fechaActual, -1))
+    const pedirHasta = finMes(sumarMeses(fechaActual, 1))
+    setCargandoRango(true)
+    actionGetCitasRango(pedirDesde, pedirHasta).then((res) => {
+      if (cancelado) return
+      setCargandoRango(false)
+      if (!res.citas) return
+      rangoCargado.current = {
+        desde: pedirDesde < desde ? pedirDesde : desde,
+        hasta: pedirHasta > hasta ? pedirHasta : hasta,
+      }
+      const nuevas = res.citas
+      setCitas((prev) => {
+        const porId = new Map(prev.map((c) => [c.id, c]))
+        for (const c of nuevas) porId.set(c.id, c)
+        return [...porId.values()].sort(
+          (a, b) => a.fecha.localeCompare(b.fecha) || a.hora_inicio.localeCompare(b.hora_inicio),
+        )
+      })
+    })
+    return () => { cancelado = true }
+  }, [fechaActual])
 
   // ── Realtime: aplicar cambios sin recargar ─────────────────
   useCitasRealtime(useCallback((citaCambio, eventType) => {
@@ -62,19 +124,20 @@ export function CalendarioShell({ citasIniciales, fechaInicial }: Props) {
   }
 
   function navegar(delta: number) {
-    const d = new Date(fechaActual)
-    if (vista === 'dia') d.setDate(d.getDate() + delta)
-    else if (vista === 'semana') d.setDate(d.getDate() + delta * 7)
-    else d.setMonth(d.getMonth() + delta)
-    setFechaActual(d.toISOString().slice(0, 10))
+    if (vista === 'dia') setFechaActual(sumarDias(fechaActual, delta))
+    else if (vista === 'semana') setFechaActual(sumarDias(fechaActual, delta * 7))
+    else setFechaActual(sumarMeses(fechaActual, delta))
   }
 
-  const labelFecha = new Date(fechaActual + 'T12:00:00').toLocaleDateString('es-CO', {
+  const labelBase = new Date(fechaActual + 'T12:00:00').toLocaleDateString('es-CO', {
     weekday: vista === 'dia' ? 'long' : undefined,
     month: 'long',
     year: 'numeric',
     day: vista === 'dia' ? 'numeric' : undefined,
   })
+  // Solo la primera letra en mayúscula ("Jueves, 26 de noviembre de 2026");
+  // antes `capitalize` ponía mayúscula en cada palabra ("26 De Noviembre De").
+  const labelFecha = labelBase.charAt(0).toUpperCase() + labelBase.slice(1)
 
   return (
     <div className="flex flex-col gap-4">
@@ -109,7 +172,7 @@ export function CalendarioShell({ citasIniciales, fechaInicial }: Props) {
             </svg>
           </button>
 
-          <span className="text-sm font-medium text-foreground capitalize ml-1">{labelFecha}</span>
+          <span className="ml-1 text-sm font-medium text-foreground">{labelFecha}</span>
         </div>
 
         {/* Selector de vista + boton nueva cita */}
@@ -144,7 +207,7 @@ export function CalendarioShell({ citasIniciales, fechaInicial }: Props) {
       </div>
 
       {/* ── Leyenda de estados ──────────────────────────────── */}
-      <div className="flex items-center gap-4 text-xs text-muted-foreground px-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-muted-foreground">
         {[
           { color: 'bg-amber-400', label: 'Pendiente' },
           { color: 'bg-green-500', label: 'Confirmada' },
@@ -159,7 +222,12 @@ export function CalendarioShell({ citasIniciales, fechaInicial }: Props) {
       </div>
 
       {/* ── Vista ───────────────────────────────────────────── */}
-      <div className="bg-card border border-border rounded-xl overflow-hidden">
+      <div className="relative bg-card border border-border rounded-xl overflow-hidden" aria-busy={cargandoRango}>
+        {cargandoRango && (
+          <div className="absolute right-3 top-3 z-40 rounded-full bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow">
+            Cargando citas…
+          </div>
+        )}
         {vista === 'dia' && (
           <VistaDia
             fecha={fechaActual}

@@ -1,6 +1,7 @@
+// src/components/reserva/ReservaStep5Fotos.tsx
 'use client'
 
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { useReserva } from '@/hooks/useReserva'
 import { validateFile, ALLOWED_TYPES } from '@/lib/supabase/storage'
 
@@ -23,6 +24,15 @@ function IconArrowLeft() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
       <polyline points="15 18 9 12 15 6" />
+    </svg>
+  )
+}
+
+function IconArrowRight() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+      <line x1="5" y1="12" x2="19" y2="12" />
+      <polyline points="12 5 19 12 12 19" />
     </svg>
   )
 }
@@ -63,23 +73,34 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null)
   const [previews, setPreviews] = useState<string[]>([])
 
+  // Las miniaturas se derivan SIEMPRE de las fotos guardadas en el
+  // store. Antes eran un estado local aparte: si el cliente avanzaba
+  // al paso 6 y volvía con "Atrás", el contador decía "2/5" pero no
+  // se veía ninguna miniatura (y no se podían quitar).
+  useEffect(() => {
+    const urls = fotosReferencia.map((f) => URL.createObjectURL(f))
+    setPreviews(urls)
+    return () => urls.forEach((u) => URL.revokeObjectURL(u))
+  }, [fotosReferencia])
+
   function handleConsentimiento(checked: boolean) {
     setConsentimientoFotos(checked)
   }
 
-  const handleFile = useCallback(
-    (file: File) => {
+  const handleFiles = useCallback(
+    (files: File[]) => {
       setErrorArchivo(null)
-      const err = validateFile(file)
-      if (err) { setErrorArchivo(err); return }
-      if (fotosReferencia.length >= MAX_FOTOS) {
-        setErrorArchivo(`Máximo ${MAX_FOTOS} imágenes permitidas.`)
-        return
+      let cantidad = fotosReferencia.length
+      for (const file of files) {
+        const err = validateFile(file)
+        if (err) { setErrorArchivo(err); continue }
+        if (cantidad >= MAX_FOTOS) {
+          setErrorArchivo(`Máximo ${MAX_FOTOS} imágenes permitidas.`)
+          break
+        }
+        addFoto(file)
+        cantidad++
       }
-      addFoto(file)
-      // Generar preview local
-      const url = URL.createObjectURL(file)
-      setPreviews((prev) => [...prev, url])
     },
     [fotosReferencia.length, addFoto],
   )
@@ -89,23 +110,22 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
       e.preventDefault()
       setDragging(false)
       if (!consentimientoFotos) return
-      const file = e.dataTransfer.files[0]
-      if (file) handleFile(file)
+      handleFiles(Array.from(e.dataTransfer.files))
     },
-    [consentimientoFotos, handleFile],
+    [consentimientoFotos, handleFiles],
   )
 
   function eliminarFoto(index: number) {
     removeFoto(index)
-    setPreviews((prev) => {
-      URL.revokeObjectURL(prev[index])
-      return prev.filter((_, i) => i !== index)
-    })
   }
 
   function handleOmitir() {
-    // Si omite, limpiar cualquier foto que pudiera haber
-    // y avanzar sin registrar consentimiento de fotos
+    // Omitir = no compartir nada: se descartan las fotos que pudieran
+    // haberse adjuntado y se retira el consentimiento de fotos, para
+    // que el paso 6 no las envíe ni registre un consentimiento que
+    // la persona no quiso dar.
+    for (let i = fotosReferencia.length - 1; i >= 0; i--) removeFoto(i)
+    setConsentimientoFotos(false)
     onNext()
   }
 
@@ -113,16 +133,41 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Encabezado */}
-      <div>
+      {/* Encabezado — deja MUY claro que este paso es opcional */}
+      <div className="space-y-3">
+        <span
+          className="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-[0.14em]"
+          style={{ background: 'var(--pub-gold-soft)', color: 'var(--pub-gold-strong)' }}
+        >
+          Paso opcional
+        </span>
         <h2
-          className="font-display text-2xl font-semibold mb-1"
+          className="font-display text-2xl font-semibold"
           style={{ color: 'var(--pub-text)' }}
         >
           Fotos de referencia
         </h2>
-        <p className="text-sm" style={{ color: 'var(--pub-text-muted)' }}>
-          Opcional — comparte hasta {MAX_FOTOS} imágenes para orientar a la estilista.
+        <p className="text-base font-medium" style={{ color: 'var(--pub-text)' }}>
+          No es necesario para reservar. Si tienes una foto del corte que quieres,
+          puedes compartirla (hasta {MAX_FOTOS} imágenes).
+        </p>
+
+        {/* Omitir — visible a primera vista, sin tener que bajar */}
+        <button
+          type="button"
+          onClick={handleOmitir}
+          className="flex w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-base font-semibold transition-all duration-200 active:scale-[0.99]"
+          style={{
+            background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)',
+            color: 'var(--pub-on-gold)',
+            boxShadow: '0 2px 14px rgba(197, 160, 89, 0.3)',
+          }}
+        >
+          Omitir y continuar
+          <IconArrowRight />
+        </button>
+        <p className="text-center text-xs" style={{ color: 'var(--pub-text-dim)' }}>
+          o agrega tus fotos aquí abajo
         </p>
       </div>
 
@@ -165,7 +210,7 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
         {!consentimientoFotos && (
           <p className="text-xs" style={{ color: 'var(--pub-text-muted)' }}>
             Acepta para habilitar la carga de imágenes. Si prefieres no compartir fotos,
-            usa el botón &ldquo;Omitir este paso&rdquo;.
+            usa el botón &ldquo;Omitir y continuar&rdquo; de arriba.
           </p>
         )}
       </div>
@@ -221,11 +266,12 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
         ref={inputRef}
         type="file"
         accept={ALLOWED_TYPES.join(',')}
+        multiple
         className="hidden"
         disabled={uploadDisabled}
         onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) handleFile(file)
+          const files = Array.from(e.target.files ?? [])
+          if (files.length > 0) handleFiles(files)
           e.target.value = ''
         }}
       />
@@ -250,7 +296,7 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
               <button
                 type="button"
                 onClick={() => eliminarFoto(i)}
-                className="absolute top-1 right-1 w-6 h-6 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                className="absolute top-1 right-1 w-7 h-7 rounded-full flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity duration-150"
                 style={{ background: 'rgba(0,0,0,0.55)', color: 'white' }}
                 aria-label={`Eliminar foto ${i + 1}`}
               >
@@ -306,15 +352,6 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
 
         <button
           type="button"
-          onClick={handleOmitir}
-          className="px-5 py-2.5 rounded-full text-sm border transition-all duration-200"
-          style={{ borderColor: 'rgba(245, 245, 245,0.3)', color: 'var(--pub-text-muted)' }}
-        >
-          Omitir este paso
-        </button>
-
-        <button
-          type="button"
           onClick={onNext}
           className="flex-1 sm:flex-none sm:ml-auto px-8 py-2.5 rounded-full text-sm font-semibold transition-all duration-200"
           style={{
@@ -323,7 +360,7 @@ export function ReservaStep5Fotos({ onNext, onBack }: Props) {
             boxShadow: '0 2px 12px rgba(245, 245, 245,0.3)',
           }}
         >
-          Continuar
+          {fotosReferencia.length > 0 ? 'Continuar' : 'Continuar sin fotos'}
         </button>
       </div>
     </div>

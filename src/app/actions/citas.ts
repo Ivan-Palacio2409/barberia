@@ -1,7 +1,9 @@
+// src/app/actions/citas.ts
 'use server'
 
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { LEGAL_VERSIONS } from '@/constants/legal'
 import { getSlotsDisponibles } from '@/services/disponibilidad'
 import { BUCKETS, ALLOWED_TYPES, MAX_FILE_SIZE } from '@/lib/supabase/storage'
@@ -71,9 +73,9 @@ export async function crearCitaCompleta(
     headersList.get('x-real-ip') ??
     'desconocida'
 
-  const supabase = await createClient()
+  const supabaseSesion = await createClient()
 
-  const { allowed } = await checkRateLimitDistributed(supabase, `crear-cita:${ip}`, {
+  const { allowed } = await checkRateLimitDistributed(supabaseSesion, `crear-cita:${ip}`, {
     windowMs: 10 * 60_000,
     max: 8,
   })
@@ -82,6 +84,45 @@ export async function crearCitaCompleta(
       ok: false,
       code: 'ERROR_GENERICO',
       error: 'Demasiados intentos de reserva. Esperá unos minutos e intentá de nuevo.',
+    }
+  }
+
+  // ── -0.5. Sesión opcional: invitado vs. cliente con cuenta ─
+  // Iniciar sesión NO es obligatorio para reservar. Para un invitado
+  // (sin sesión) las políticas RLS no permiten el `INSERT ... RETURNING`
+  // sobre `citas` (no tiene SELECT sobre su propia fila), así que su
+  // reserva se escribe con el cliente de servicio — solo en el
+  // servidor, y solo después de validar quién es el cliente:
+  //   - con sesión: el authUserId recibido debe ser el de la sesión;
+  //   - sin sesión: el cliente debe ser un invitado (auth_user_id NULL),
+  //     nunca el perfil de una cuenta registrada.
+  const {
+    data: { user: usuarioSesion },
+  } = await supabaseSesion.auth.getUser()
+
+  let supabase = supabaseSesion
+
+  if (usuarioSesion) {
+    if (input.authUserId && input.authUserId !== usuarioSesion.id) {
+      return { ok: false, code: 'ERROR_GENERICO', error: 'No pudimos validar tu sesión. Recarga la página e intenta de nuevo.' }
+    }
+  } else {
+    try {
+      const servicio = createServiceRoleClient()
+      const { data: clienteInvitado } = await servicio
+        .from('clientes')
+        .select('id, auth_user_id')
+        .eq('id', input.clienteId)
+        .maybeSingle()
+
+      if (!clienteInvitado || clienteInvitado.auth_user_id !== null) {
+        return { ok: false, code: 'ERROR_GENERICO', error: 'No pudimos validar tus datos. Vuelve al paso anterior e intenta de nuevo.' }
+      }
+      supabase = servicio as unknown as typeof supabaseSesion
+    } catch (e) {
+      // Sin SUPABASE_SERVICE_ROLE_KEY se intenta con el cliente normal
+      // (funciona solo si las políticas RLS de la migración 030 lo permiten).
+      logger.error('[crearCitaCompleta] No se pudo usar el cliente de servicio para la reserva de invitado:', e)
     }
   }
 

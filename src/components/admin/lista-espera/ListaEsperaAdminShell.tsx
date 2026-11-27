@@ -1,3 +1,4 @@
+// src/components/admin/lista-espera/ListaEsperaAdminShell.tsx
 'use client'
 
 import { useState, useTransition } from 'react'
@@ -34,8 +35,8 @@ type FiltroEstado = EstadoListaEspera | 'todas'
 const FILTROS: { id: FiltroEstado; label: string }[] = [
   { id: 'todas',      label: 'Todas' },
   { id: 'en_espera',  label: 'En espera' },
-  { id: 'notificado', label: 'Notificadas' },
-  { id: 'convertido', label: 'Convertidas' },
+  { id: 'notificado', label: 'Avisadas' },
+  { id: 'convertido', label: 'Agendadas' },
   { id: 'cancelado',  label: 'Canceladas' },
 ]
 
@@ -43,6 +44,14 @@ function formatFecha(s: string) {
   return new Date(s + 'T00:00:00').toLocaleDateString('es-CO', {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
   })
+}
+
+function formatHora(h?: string | null) {
+  if (!h) return null
+  const [hh, mm] = h.slice(0, 5).split(':').map(Number)
+  const sufijo = hh >= 12 ? 'p. m.' : 'a. m.'
+  const h12 = hh % 12 === 0 ? 12 : hh % 12
+  return `${h12}:${String(mm).padStart(2, '0')} ${sufijo}`
 }
 
 function formatFechaCorta(s: string) {
@@ -57,11 +66,13 @@ function AccionBtn({
   onClick,
   variant = 'default',
   disabled = false,
+  title,
 }: {
   label: string
   onClick: () => void
   variant?: 'default' | 'success' | 'danger' | 'muted'
   disabled?: boolean
+  title?: string
 }) {
   const styles = {
     default:  'border-primary/30 text-primary hover:bg-primary/5',
@@ -74,6 +85,7 @@ function AccionBtn({
     <button
       onClick={onClick}
       disabled={disabled}
+      title={title}
       className={cn(
         'px-2.5 py-1 rounded-md text-xs font-medium border transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
         styles[variant]
@@ -132,8 +144,32 @@ export function ListaEsperaAdminShell({
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Lista de espera</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Gestion de solicitudes de clientes para fechas sin disponibilidad.
+          Personas que quisieron reservar un día u hora que ya estaba lleno.
         </p>
+      </div>
+
+      {/* Explicación — qué es esta lista y qué hace cada botón */}
+      <div className="rounded-xl border border-border bg-card p-4 text-sm">
+        <p className="font-medium text-foreground">
+          Las reservas normales no pasan por aquí: quedan confirmadas al instante.
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          Esta lista es solo para quien pidió un horario sin cupo. Si se libera un espacio, tú decides:
+        </p>
+        <ul className="mt-3 space-y-2 text-muted-foreground">
+          <li className="flex gap-2">
+            <span className="mt-0.5 shrink-0 rounded-md border border-primary/30 px-2 py-0.5 text-xs font-medium text-primary">
+              Avisar que hay cupo
+            </span>
+            <span>le manda un mensaje para que sepa que se liberó espacio. No crea ninguna cita.</span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-0.5 shrink-0 rounded-md border border-green-300 px-2 py-0.5 text-xs font-medium text-green-700">
+              Agendar cita
+            </span>
+            <span>crea la cita ya confirmada en el calendario, en la fecha y hora que pidió, y se lo avisa.</span>
+          </li>
+        </ul>
       </div>
 
       {/* Error global */}
@@ -150,8 +186,8 @@ export function ListaEsperaAdminShell({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'En espera',  value: resumen.en_espera,  color: 'text-amber-600',  bg: 'bg-amber-50'  },
-          { label: 'Notificadas', value: resumen.notificado, color: 'text-blue-600',   bg: 'bg-blue-50'   },
-          { label: 'Convertidas', value: resumen.convertido, color: 'text-green-600',  bg: 'bg-green-50'  },
+          { label: 'Avisadas',    value: resumen.notificado, color: 'text-blue-600',   bg: 'bg-blue-50'   },
+          { label: 'Agendadas',   value: resumen.convertido, color: 'text-green-600',  bg: 'bg-green-50'  },
           { label: 'Canceladas',  value: resumen.cancelado,  color: 'text-red-500',    bg: 'bg-red-50'    },
         ].map(c => (
           <div key={c.label} className="bg-card rounded-xl border border-border p-4">
@@ -252,6 +288,11 @@ export function ListaEsperaAdminShell({
                     <p className="text-xs text-muted-foreground md:hidden">
                       Fecha: {formatFecha(s.fecha_solicitada)}
                     </p>
+                    {formatHora(s.hora_solicitada) && (
+                      <p className="text-xs font-medium text-foreground mt-0.5">
+                        Hora: {formatHora(s.hora_solicitada)}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Recibida: {formatFechaCorta(s.created_at)}
                     </p>
@@ -283,10 +324,11 @@ export function ListaEsperaAdminShell({
                       Ver cliente
                     </Link>
 
-                    {/* Notificar — solo si en_espera */}
+                    {/* Avisar que hay cupo — solo si en_espera */}
                     {s.estado === 'en_espera' && (
                       <AccionBtn
-                        label="Notificar"
+                        label="Avisar que hay cupo"
+                        title="Le manda un mensaje al cliente avisando que se liberó espacio. No crea la cita."
                         variant="default"
                         disabled={enProgreso}
                         onClick={() => ejecutarAccion(
@@ -297,17 +339,26 @@ export function ListaEsperaAdminShell({
                       />
                     )}
 
-                    {/* Convertir — si en_espera o notificado */}
+                    {/* Agendar cita — si en_espera o notificado */}
                     {(s.estado === 'en_espera' || s.estado === 'notificado') && (
                       <AccionBtn
-                        label="Convertir"
+                        label="Agendar cita"
+                        title="Crea la cita confirmada en el calendario con la fecha y hora que pidió el cliente."
                         variant="success"
                         disabled={enProgreso}
-                        onClick={() => ejecutarAccion(
-                          s.id,
-                          () => actionConvertirListaEspera(s.id),
-                          'convertido'
-                        )}
+                        onClick={() => {
+                          const hora = formatHora(s.hora_solicitada)
+                          const ok = window.confirm(
+                            `¿Agendar la cita de ${s.cliente.nombre} el ${formatFecha(s.fecha_solicitada)}` +
+                              `${hora ? ` a las ${hora}` : ''}?\n\nQuedará confirmada en el calendario y se le avisará al cliente.`
+                          )
+                          if (!ok) return
+                          void ejecutarAccion(
+                            s.id,
+                            () => actionConvertirListaEspera(s.id),
+                            'convertido'
+                          )
+                        }}
                       />
                     )}
 

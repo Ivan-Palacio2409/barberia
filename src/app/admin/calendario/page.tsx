@@ -1,3 +1,4 @@
+// src/app/admin/calendario/page.tsx
 // ============================================================
 // src/app/admin/calendario/page.tsx — Fase 18
 // Calendario de citas con vistas dia / semana / mes y
@@ -40,7 +41,11 @@ export default async function CalendarioPage() {
         </p>
       </div>
 
-      <CalendarioShell citasIniciales={citas} fechaInicial={hoy} />
+      <CalendarioShell
+        citasIniciales={citas}
+        fechaInicial={hoy}
+        rangoInicial={{ desde, hasta }}
+      />
     </div>
   )
 }

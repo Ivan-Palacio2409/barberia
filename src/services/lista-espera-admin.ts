@@ -1,3 +1,4 @@
+// src/services/lista-espera-admin.ts
 import { createClient } from '@/lib/supabase/server'
 import type { EstadoListaEspera, ListaEspera } from '@/types'
 import { logger } from '@/lib/logger'
@@ -203,7 +204,12 @@ export async function convertirListaEsperaEnCita(
     .select('id')
     .eq('fecha', solicitud.fecha_solicitada)
     .neq('estado', 'cancelada')
-    .or(`hora_inicio.lt.${horaFin},hora_fin.gt.${horaInicioFmt}`)
+    // Solapamiento real: la cita existente empieza antes de que termine la
+    // nueva Y termina después de que empieza la nueva. Antes esto era un
+    // `.or(...)`, que marcaba como ocupado cualquier día con al menos una
+    // cita (aunque estuviera a otra hora) y rechazaba conversiones válidas.
+    .lt('hora_inicio', horaFin)
+    .gt('hora_fin', horaInicioFmt)
 
   if (errSolapadas) {
     logger.error('Error al verificar solapamiento al convertir lista de espera en cita:', errSolapadas.message)

@@ -1,3 +1,4 @@
+// src/components/reserva/ReservaStep4DatosCliente.tsx
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -8,7 +9,7 @@ import { useReserva } from '@/hooks/useReserva'
 import { useAuth } from '@/hooks/useAuth'
 import { datosClienteReservaSchema } from '@/lib/validations'
 import { registrarConsentimientoServidor } from '@/app/actions/consentimientos'
-import { buscarPorAuthUserId } from '@/services/clientes'
+import { buscarPorAuthUserId, crearClienteInvitado } from '@/services/clientes'
 import { ROUTES } from '@/constants'
 
 // ── Tipos ─────────────────────────────────────────────────────
@@ -142,20 +143,30 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
     // Honeypot — rechazar silenciosamente si viene relleno
     if (values.website) return
 
-    // Solo se llega aquí con sesión iniciada — sin cuenta no se
-    // muestra el formulario (ver render de más abajo).
-    if (!esAutenticado) return
-
     setGuardando(true)
     setErrorGeneral(null)
 
     try {
-      // Buscar el cliente vinculado a esta cuenta autenticada
-      const clienteExistente = await buscarPorAuthUserId(user.id)
-      const clienteId = clienteExistente?.id ?? null
+      let clienteId: string | null = null
+
+      if (esAutenticado && user) {
+        // Con sesión: buscar el cliente vinculado a esta cuenta
+        const clienteExistente = await buscarPorAuthUserId(user.id)
+        clienteId = clienteExistente?.id ?? null
+      } else {
+        // Sin sesión (invitado): iniciar sesión NO es obligatorio.
+        // buscar_o_crear_cliente_invitado() reutiliza al invitado si ya
+        // existe uno con ese celular/correo, en vez de duplicarlo.
+        const invitado = await crearClienteInvitado({
+          nombre: values.nombre.trim(),
+          telefono: values.telefono,
+          email: values.email || undefined,
+        })
+        clienteId = invitado?.id ?? null
+      }
 
       if (!clienteId) {
-        setErrorGeneral('No pudimos identificar tu perfil. Intenta de nuevo.')
+        setErrorGeneral('No pudimos guardar tus datos. Intenta de nuevo.')
         return
       }
 
@@ -172,7 +183,7 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
 
       // Persistir datos del cliente en el estado de reserva
       setDatosCliente({
-        nombre: values.nombre,
+        nombre: values.nombre.trim(),
         telefono: values.telefono,
         email: values.email ?? '',
         authUserId: user?.id ?? null,
@@ -187,89 +198,6 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
     }
   }
 
-  // ── Escenario sin sesión: solo se ofrece iniciar sesión ────────
-  // Ya no existe reserva de invitado — para proteger la agenda y
-  // poder gestionar la cita después, hace falta una cuenta. Por eso
-  // aquí NO se muestra el formulario de datos, solo las opciones de
-  // acceso (agrandadas). Al volver ya autenticado, useReserva
-  // restaura este mismo paso con todo lo avanzado hasta ahora.
-  if (!esAutenticado) {
-    const redirectReserva = `${ROUTES.login}?redirect=${encodeURIComponent(ROUTES.reservar)}`
-
-    return (
-      <div className="space-y-6">
-        <div>
-          <h2
-            className="font-display text-2xl font-semibold mb-1"
-            style={{ color: 'var(--pub-text)' }}
-          >
-            Inicia sesión para continuar
-          </h2>
-          <p className="text-sm" style={{ color: 'var(--pub-text-muted)' }}>
-            Para proteger tu reserva y poder gestionarla después (ver, reagendar o cancelar
-            tu cita), necesitas una cuenta.
-          </p>
-        </div>
-
-        <div
-          className="rounded-2xl border p-6 sm:p-8 space-y-5"
-          style={{ borderColor: 'rgba(245, 241, 234,0.2)', background: 'rgba(245, 241, 234,0.04)' }}
-        >
-          <p className="text-base" style={{ color: 'var(--pub-text)' }}>
-            ¿Ya tienes una cuenta? Inicia sesión para autocompletar tus datos.
-          </p>
-
-          <div className="flex flex-col gap-3">
-            <a
-              href={redirectReserva}
-              className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full text-base font-semibold transition-all duration-200"
-              style={{
-                background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)',
-                color: '#171310',
-                boxShadow: '0 2px 12px rgba(245, 241, 234,0.3)',
-              }}
-            >
-              Iniciar sesion
-            </a>
-            <button
-              type="button"
-              onClick={handleLoginGoogle}
-              className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full text-base font-semibold border transition-all duration-200"
-              style={{ borderColor: 'rgba(245, 241, 234,0.35)', color: 'var(--pub-text)' }}
-            >
-              <IconGoogle />
-              Continuar con Google
-            </button>
-          </div>
-
-          <p className="text-sm" style={{ color: 'var(--pub-text-muted)' }}>
-            ¿No tienes cuenta todavía?{' '}
-            <a
-              href={`${ROUTES.registro}?redirect=${encodeURIComponent(ROUTES.reservar)}`}
-              className="underline underline-offset-2 font-medium"
-              style={{ color: 'var(--pub-gold)' }}
-            >
-              Regístrate
-            </a>
-            . Es rápido y así puedes ver el estado de tu cita cuando quieras.
-          </p>
-        </div>
-
-        <div className="pt-2">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm border transition-all duration-200"
-            style={{ borderColor: 'rgba(245, 241, 234,0.3)', color: 'var(--pub-text-muted)' }}
-          >
-            <IconArrowLeft />
-            Atras
-          </button>
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-6">
       {/* Encabezado */}
@@ -281,7 +209,9 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
           Tus datos
         </h2>
         <p className="text-sm" style={{ color: 'var(--pub-text-muted)' }}>
-          Confirma tu información para continuar.
+          {esAutenticado
+            ? 'Confirma tu información para continuar.'
+            : 'Solo necesitamos tu nombre y tu celular para reservar. No necesitas cuenta.'}
         </p>
       </div>
 
@@ -324,7 +254,11 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
           </Campo>
         </div>
 
-        <Campo label="Correo electrónico" error={errors.email?.message} required>
+        <Campo
+          label={esAutenticado ? 'Correo electrónico' : 'Correo electrónico (opcional)'}
+          error={errors.email?.message}
+          required={esAutenticado}
+        >
           <input
             {...register('email')}
             type="email"
@@ -430,6 +364,43 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
           </button>
         </div>
       </form>
+
+      {/* Iniciar sesión — opcional, abajo del formulario */}
+      {!esAutenticado && (
+        <div
+          className="rounded-2xl border p-5 space-y-4"
+          style={{ borderColor: 'rgba(245, 241, 234,0.15)', background: 'rgba(245, 241, 234,0.03)' }}
+        >
+          <div>
+            <p className="text-sm font-semibold" style={{ color: 'var(--pub-text)' }}>
+              ¿Ya tienes cuenta?
+            </p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--pub-text-muted)' }}>
+              Inicia sesión para autocompletar tus datos y ver o reagendar tu cita después.
+              Tu reserva queda guardada: al volver sigues en este mismo paso.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <a
+              href={`${ROUTES.login}?redirect=${encodeURIComponent(ROUTES.reservar)}`}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold border transition-all duration-200"
+              style={{ borderColor: 'var(--pub-gold)', color: 'var(--pub-gold-strong)' }}
+            >
+              Iniciar sesión
+            </a>
+            <button
+              type="button"
+              onClick={handleLoginGoogle}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold border transition-all duration-200"
+              style={{ borderColor: 'rgba(245, 241, 234,0.3)', color: 'var(--pub-text)' }}
+            >
+              <IconGoogle />
+              Continuar con Google
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

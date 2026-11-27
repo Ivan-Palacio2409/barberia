@@ -1,3 +1,4 @@
+// src/components/admin/horarios/GestorHorariosEspeciales.tsx
 'use client'
 
 import { useState } from 'react'
@@ -8,6 +9,7 @@ import {
 } from '@/services/horarios'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TimeSelect } from '@/components/ui/time-select'
 import { hoyISO } from '@/lib/date-utils'
 
 // ============================================================
@@ -74,11 +76,11 @@ export function GestorHorariosEspeciales({ horariosEspeciales, onActualizado }: 
           </div>
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Apertura</label>
-            <Input type="time" value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} />
+            <TimeSelect value={horaInicio} onChange={setHoraInicio} aria-label="Hora de apertura" />
           </div>
           <div className="space-y-1">
             <label className="text-xs text-muted-foreground">Cierre</label>
-            <Input type="time" value={horaFin} onChange={(e) => setHoraFin(e.target.value)} />
+            <TimeSelect value={horaFin} onChange={setHoraFin} aria-label="Hora de cierre" />
           </div>
           <div className="space-y-1 sm:col-span-4">
             <label className="text-xs text-muted-foreground">Motivo (opcional)</label>

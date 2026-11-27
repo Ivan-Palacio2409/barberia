@@ -1,3 +1,4 @@
+// src/components/reserva/ReservaShell.tsx
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -28,22 +29,47 @@ export function ReservaShell({ categorias = [], fechasDisponibles = [] }: Props)
 
   const [cats] = useState<CategoriaConServicios[]>(categorias)
   const [fechas, setFechas] = useState<string[]>(fechasDisponibles)
-  const [loadingFechas, setLoadingFechas] = useState(false)
+  // Duración (min) para la que ya se cargaron las fechas. Mientras sea
+  // distinta de la duración actual, se considera que está "cargando":
+  // así el skeleton aparece desde el PRIMER render del paso 2 (antes,
+  // `loading` empezaba en false y el calendario se veía unos instantes
+  // todo gris —como "sin disponibilidad"— hasta que arrancaba el fetch).
+  const [cargadoPara, setCargadoPara] = useState<number | null>(null)
+  const [errorFechas, setErrorFechas] = useState(false)
+  const [intento, setIntento] = useState(0)
 
   const duracion = duracionTotal()
 
   // Re-fetchar fechas cuando cambia duración y el usuario está en paso 2+
   useEffect(() => {
-    if (duracion === 0) { setFechas([]); return }
+    if (duracion === 0) { setFechas([]); setCargadoPara(null); return }
     if (paso < 2) return
 
-    setLoadingFechas(true)
-    fetch(`/api/disponibilidad?duracion=${duracion}`)
-      .then((r) => r.json())
-      .then((data: string[]) => setFechas(data))
-      .catch(() => setFechas([]))
-      .finally(() => setLoadingFechas(false))
-  }, [duracion, paso])
+    const controller = new AbortController()
+    setErrorFechas(false)
+
+    fetch(`/api/disponibilidad?duracion=${duracion}`, { signal: controller.signal })
+      .then((r) => {
+        // 429 (rate limit) / 500 devuelven un objeto o [] — no son
+        // una lista de fechas válida, se trata como error reintentable.
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
+      .then((data: unknown) => {
+        setFechas(Array.isArray(data) ? (data as string[]) : [])
+        setCargadoPara(duracion)
+      })
+      .catch((e: unknown) => {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+        setFechas([])
+        setErrorFechas(true)
+        setCargadoPara(duracion)
+      })
+
+    return () => controller.abort()
+  }, [duracion, paso, intento])
+
+  const loadingFechas = duracion > 0 && paso >= 2 && cargadoPara !== duracion && !errorFechas
 
   const irA = (p: number) => setPaso(p)
 
@@ -74,7 +100,10 @@ export function ReservaShell({ categorias = [], fechasDisponibles = [] }: Props)
 
             {paso === 2 && (
               <ReservaStep2Fecha
-                fechasDisponibles={loadingFechas ? [] : fechas}
+                fechasDisponibles={fechas}
+                cargando={loadingFechas}
+                error={errorFechas}
+                onReintentar={() => setIntento((n) => n + 1)}
                 onNext={() => irA(3)}
                 onBack={() => irA(1)}
               />

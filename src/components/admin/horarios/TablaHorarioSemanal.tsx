@@ -1,9 +1,10 @@
+// src/components/admin/horarios/TablaHorarioSemanal.tsx
 'use client'
 
 import { useState } from 'react'
 import type { HorarioTrabajo, BloqueHorario } from '@/types'
 import { actualizarHorario, crearBloqueHorario } from '@/services/horarios'
-import { Input } from '@/components/ui/input'
+import { TimeSelect, normalizarHora } from '@/components/ui/time-select'
 
 // ============================================================
 // TablaHorarioSemanal — rediseño
@@ -159,25 +160,25 @@ export function TablaHorarioSemanal({ horarios, onActualizado }: Props) {
     onActualizado()
   }
 
-  const guardarFila = async (dia: number, bloque: BloqueHorario) => {
+  // Guarda con valores explícitos (el estado de React todavía no se
+  // actualizó cuando el selector dispara el cambio).
+  const guardarConValores = async (
+    dia: number,
+    bloque: BloqueHorario,
+    inicio: string,
+    fin: string,
+  ) => {
     const fila = mapa[dia][bloque]
 
-    if (fila.hora_fin <= fila.hora_inicio) {
-      patchFila(dia, bloque, { error: 'La hora de fin debe ser posterior a la hora de inicio.', guardadoOk: false })
-      return
-    }
-
     if (!fila.id) {
-      // Aún no existe en la base de datos: activar lo crea con las
-      // horas actuales del formulario.
       await toggleActivo(dia, bloque)
       return
     }
 
     patchFila(dia, bloque, { guardando: true, error: null, guardadoOk: false })
     const actualizado = await actualizarHorario(fila.id, {
-      hora_inicio: fila.hora_inicio,
-      hora_fin: fila.hora_fin,
+      hora_inicio: inicio,
+      hora_fin: fin,
     })
     if (!actualizado) {
       patchFila(dia, bloque, { guardando: false, error: 'No se pudo guardar. Intenta de nuevo.' })
@@ -190,14 +191,34 @@ export function TablaHorarioSemanal({ horarios, onActualizado }: Props) {
   const renderBloque = (dia: number, bloque: BloqueHorario, etiqueta: string) => {
     const fila = mapa[dia][bloque]
 
+    // Al elegir una hora en el selector se guarda de inmediato (el
+    // <select> no tiene "salir del campo" confiable en móvil, así que
+    // se guarda en el propio cambio, con el valor nuevo ya calculado).
+    const cambiarYGuardar = (campo: 'hora_inicio' | 'hora_fin', valor: string) => {
+      cambiarCampo(dia, bloque, campo, valor)
+      if (!fila.activo) return
+      const inicio = campo === 'hora_inicio' ? valor : fila.hora_inicio
+      const fin = campo === 'hora_fin' ? valor : fila.hora_fin
+      if (normalizarHora(fin) <= normalizarHora(inicio)) {
+        patchFila(dia, bloque, {
+          [campo]: valor,
+          error: 'La hora de fin debe ser posterior a la hora de inicio.',
+          guardadoOk: false,
+        })
+        return
+      }
+      void guardarConValores(dia, bloque, inicio, fin)
+    }
+
     return (
-      <div className="flex flex-col gap-2 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Switch grande y claro — antes era una píldora tenue */}
+      <div className="flex flex-col gap-2.5 py-3">
+        {/* Fila 1: interruptor + nombre del bloque + estado de guardado */}
+        <div className="flex items-center gap-3">
           <button
             type="button"
             role="switch"
             aria-checked={fila.activo}
+            aria-label={`${etiqueta} ${DIAS[dia]}`}
             onClick={() => toggleActivo(dia, bloque)}
             disabled={fila.guardando}
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60 ${
@@ -212,46 +233,47 @@ export function TablaHorarioSemanal({ horarios, onActualizado }: Props) {
             />
           </button>
 
-          <span className={`w-16 shrink-0 text-sm font-medium ${fila.activo ? 'text-foreground' : 'text-muted-foreground'}`}>
+          <span className={`text-sm font-medium ${fila.activo ? 'text-foreground' : 'text-muted-foreground'}`}>
             {etiqueta}
           </span>
 
-          <Input
-            type="time"
+          <span className="ml-auto flex items-center">
+            {fila.guardando && (
+              <svg className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+              </svg>
+            )}
+            {!fila.guardando && fila.guardadoOk && (
+              <span className="flex items-center gap-1 text-xs text-green-500">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                Guardado
+              </span>
+            )}
+          </span>
+        </div>
+
+        {/* Fila 2: "desde  a  hasta" — siempre en una sola línea y con
+            el mismo ancho, sin importar qué tan angosta sea la tarjeta */}
+        <div className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 ${fila.activo ? '' : 'opacity-60'}`}>
+          <TimeSelect
             value={fila.hora_inicio}
-            onChange={(e) => cambiarCampo(dia, bloque, 'hora_inicio', e.target.value)}
-            onBlur={() => fila.activo && guardarFila(dia, bloque)}
+            onChange={(v) => cambiarYGuardar('hora_inicio', v)}
             disabled={!fila.activo || fila.guardando}
-            className="w-28"
-            aria-label={`Hora de inicio ${etiqueta.toLowerCase()}`}
+            aria-label={`Hora de inicio ${etiqueta.toLowerCase()} ${DIAS[dia]}`}
           />
           <span className="text-muted-foreground text-xs">a</span>
-          <Input
-            type="time"
+          <TimeSelect
             value={fila.hora_fin}
-            onChange={(e) => cambiarCampo(dia, bloque, 'hora_fin', e.target.value)}
-            onBlur={() => fila.activo && guardarFila(dia, bloque)}
+            onChange={(v) => cambiarYGuardar('hora_fin', v)}
             disabled={!fila.activo || fila.guardando}
-            className="w-28"
-            aria-label={`Hora de fin ${etiqueta.toLowerCase()}`}
+            aria-label={`Hora de fin ${etiqueta.toLowerCase()} ${DIAS[dia]}`}
           />
-
-          {fila.guardando && (
-            <svg className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-            </svg>
-          )}
-          {!fila.guardando && fila.guardadoOk && (
-            <span className="flex items-center gap-1 text-xs text-green-500">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              Guardado
-            </span>
-          )}
         </div>
+
         {fila.error && (
-          <p className="ml-14 text-xs text-destructive">{fila.error}</p>
+          <p className="text-xs text-destructive">{fila.error}</p>
         )}
       </div>
     )
@@ -261,7 +283,7 @@ export function TablaHorarioSemanal({ horarios, onActualizado }: Props) {
     <div className="space-y-3">
       <p className="rounded-xl border border-border bg-card px-5 py-3 text-xs text-muted-foreground">
         Activa mañana y/o tarde por día. Si trabajas jornada partida (ej. 8:00 a 13:00 y 2:00 a 6:00), activa
-        ambos bloques con sus propios horarios. Los cambios de hora se guardan automáticamente al salir del campo.
+        ambos bloques con sus propios horarios. Los cambios de hora se guardan automáticamente al elegirlos.
       </p>
 
       {/* Grid de tarjetas por día.

@@ -1,3 +1,4 @@
+// src/components/reserva/ReservaStep6Confirmacion.tsx
 'use client'
 
 import { useState } from 'react'
@@ -276,7 +277,7 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
           )}
 
           {/* Fotos */}
-          {fotosReferencia.length > 0 && (
+          {consentimientoFotos && fotosReferencia.length > 0 && (
             <div className="py-3" style={{ borderBottom: '1px solid rgba(245, 245, 245,0.12)' }}>
               <p className="text-xs font-medium uppercase tracking-wide mb-1" style={{ color: 'var(--pub-text-muted)' }}>
                 Fotos de referencia
@@ -301,7 +302,7 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
 
       {/* Aviso de pago */}
       <p className="text-xs text-center" style={{ color: 'var(--pub-text-muted)' }}>
-        El pago se realiza en el local el dia de la cita. Te contactaremos para confirmar.
+        Tu reserva queda confirmada al instante. El pago se realiza en el local el día de la cita.
       </p>
 
       {/* Error */}

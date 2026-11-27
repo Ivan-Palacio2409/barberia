@@ -1,3 +1,4 @@
+// src/lib/citas/index.ts
 import { createClient } from '@/lib/supabase/client'
 import type { CitaConServicios, EstadoCita, TipoNotificacion, CanalNotificacion } from '@/types'
 import { logger } from '@/lib/logger'
@@ -68,7 +69,9 @@ export async function reagendarCita(
       fecha: nuevaFecha,
       hora_inicio: nuevaHoraInicio,
       hora_fin: nuevaHoraFin,
-      estado: 'pendiente' as EstadoCita,
+      // Reagendar mantiene la cita confirmada: ni el cliente ni el admin
+      // deben volver a confirmarla (antes quedaba en 'pendiente').
+      estado: 'confirmada' as EstadoCita,
     })
     .eq('id', citaId)
     .eq('cliente_id', clienteId)

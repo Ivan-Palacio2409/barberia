@@ -1,5 +1,7 @@
+// src/app/(public)/reserva-confirmada/[citaId]/page.tsx
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { ROUTES } from '@/constants'
 
 // ── Tipos internos ────────────────────────────────────────────
@@ -100,11 +102,7 @@ function IconList() {
 
 // ── RSC: fetch datos de la cita ───────────────────────────────
 async function getCitaConfirmada(citaId: string): Promise<CitaResumen | null> {
-  const supabase = await createClient()
-
-  const { data, error } = await supabase
-    .from('citas')
-    .select(`
+  const columnas = `
       id,
       fecha,
       hora_inicio,
@@ -112,12 +110,38 @@ async function getCitaConfirmada(citaId: string): Promise<CitaResumen | null> {
       precio_total,
       cliente:clientes(nombre, telefono),
       cita_servicios(servicio:servicios(nombre, precio))
-    `)
+    `
+
+  // 1) Con la sesión del usuario (clientes con cuenta, vía RLS).
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('citas')
+    .select(columnas)
     .eq('id', citaId)
     .single()
 
-  if (error || !data) return null
-  return data as unknown as CitaResumen
+  if (!error && data) return data as unknown as CitaResumen
+
+  // 2) Invitados (reservaron sin cuenta): RLS no les deja leer su cita.
+  //    El id de la cita es un UUID imposible de adivinar, y solo se
+  //    muestra si fue creada hace menos de 24 horas — suficiente para
+  //    ver su comprobante justo después de reservar.
+  try {
+    const servicio = createServiceRoleClient()
+    const desde = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    const { data: citaInvitado } = await servicio
+      .from('citas')
+      .select(columnas)
+      .eq('id', citaId)
+      .gte('created_at', desde)
+      .single()
+
+    if (citaInvitado) return citaInvitado as unknown as CitaResumen
+  } catch {
+    // sin service role configurada — se muestra "no se encontró"
+  }
+
+  return null
 }
 
 // ── Página ────────────────────────────────────────────────────
@@ -179,7 +203,7 @@ export default async function ReservaConfirmadaPage({
               Reserva confirmada
             </h1>
             <p className="mt-2 text-sm" style={{ color: 'var(--pub-text-muted)' }}>
-              Te contactaremos para confirmar los detalles finales.
+              Tu cita ya quedó confirmada. Te enviaremos un recordatorio antes de tu cita.
             </p>
           </div>
         </div>
