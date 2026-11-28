@@ -1,5 +1,5 @@
 // ============================================================
-// src/app/admin/layout.tsx — Fase 17
+// src/app/admin/layout.tsx — Fase 17 (+ PWA del admin)
 // Layout del panel de administracion con sidebar y navbar.
 // Protegido por middleware: solo profiles.rol = 'administrador'.
 //
@@ -14,15 +14,38 @@
 // pasa el control de "mostrarse o no" a AdminShell (Client
 // Component), que decide con usePathname() -- ver el comentario
 // largo en AdminShell.tsx para el porque completo.
+//
+// PWA del admin: todo lo que cuelga de /admin declara su PROPIO
+// manifest (manifest-admin.webmanifest, scope /admin). Asi, instalar
+// la app desde el panel instala "Admin" (con su icono y su start_url
+// en /admin) y no el sitio publico de los clientes.
 // ============================================================
 
+import type { Metadata, Viewport } from 'next'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { AdminNavbar } from '@/components/admin/AdminNavbar'
 
-export const metadata = {
+export const metadata: Metadata = {
   title: 'Panel Admin | BARBERÍA',
   robots: { index: false, follow: false },
+  manifest: '/manifest-admin.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Admin',
+    statusBarStyle: 'black',
+  },
+  icons: {
+    icon: [
+      { url: '/icons/admin-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/admin-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/icons/admin-apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: '#121414',
 }
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

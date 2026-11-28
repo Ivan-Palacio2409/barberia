@@ -95,6 +95,19 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: '/manifest-admin.webmanifest',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=86400',
+          },
+          {
+            key: 'Content-Type',
+            value: 'application/manifest+json',
+          },
+        ],
+      },
+      {
         source: '/sw.js',
         headers: [
           {

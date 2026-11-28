@@ -27,10 +27,21 @@ function getRango(): { desde: string; hasta: string } {
   return { desde, hasta }
 }
 
-export default async function CalendarioPage() {
+interface Props {
+  searchParams: Promise<{ fecha?: string; vista?: string }>
+}
+
+export default async function CalendarioPage({ searchParams }: Props) {
   const { desde, hasta } = getRango()
   const citas = await getCitasByRango(desde, hasta)
   const hoy = hoyISO()
+
+  // Al volver desde la ficha de un cliente la URL trae ?fecha=...&vista=...
+  // para que el calendario quede en el mismo día y vista donde estaba.
+  const sp = await searchParams
+  const fechaValida = typeof sp.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) && !Number.isNaN(new Date(`${sp.fecha}T12:00:00`).getTime())
+  const fechaInicial = fechaValida ? (sp.fecha as string) : hoy
+  const vistaInicial = sp.vista === 'semana' || sp.vista === 'mes' || sp.vista === 'dia' ? sp.vista : undefined
 
   return (
     <div className="max-w-7xl mx-auto space-y-4">
@@ -43,7 +54,8 @@ export default async function CalendarioPage() {
 
       <CalendarioShell
         citasIniciales={citas}
-        fechaInicial={hoy}
+        fechaInicial={fechaInicial}
+        vistaInicial={vistaInicial}
         rangoInicial={{ desde, hasta }}
       />
     </div>

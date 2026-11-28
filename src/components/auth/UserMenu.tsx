@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useAuth } from '@/hooks/useAuth'
 
 // ============================================================
@@ -13,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth'
 
 export function UserMenu() {
   const { user, profile, loading, signOut } = useAuth()
+  const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -34,7 +36,7 @@ export function UserMenu() {
   if (!user || !profile) {
     return (
       <Link
-        href="/login"
+        href={pathname && pathname !== '/' ? `/login?redirect=${encodeURIComponent(pathname)}` : '/login'}
         className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
       >
         Iniciar sesión

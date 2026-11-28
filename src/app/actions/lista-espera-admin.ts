@@ -2,7 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { cambiarEstadoListaEspera, convertirListaEsperaEnCita } from '@/services/lista-espera-admin'
+import {
+  cambiarEstadoListaEspera,
+  convertirListaEsperaEnCita,
+  type DetalleCitaAgendada,
+} from '@/services/lista-espera-admin'
 
 // ============================================================
 // src/app/actions/lista-espera-admin.ts — Fase 23
@@ -30,7 +34,7 @@ export async function actionNotificarListaEspera(
 
 export async function actionConvertirListaEspera(
   id: string
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; cita?: DetalleCitaAgendada }> {
   const adminId = await getAdminId()
   if (!adminId) return { error: 'No autenticado.' }
 
@@ -40,7 +44,8 @@ export async function actionConvertirListaEspera(
   revalidatePath('/admin/lista-espera')
   revalidatePath('/admin/calendario')
   revalidatePath('/admin/notificaciones')
-  return {}
+  revalidatePath('/admin')
+  return { cita: result.cita }
 }
 
 export async function actionCancelarListaEspera(

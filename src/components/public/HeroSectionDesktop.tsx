@@ -29,6 +29,10 @@ import { ShaderBackground } from '@/components/public/ShaderBackground'
 //     que empujaba el botón fuera de la pantalla.
 //   - --wm es el tamaño de fuente del wordmark: el menor entre un %
 //     del ancho y un % del alto, así nunca se sale ni crece de más.
+//   - Retrato (nov 2026, rev. 2): ahora es mucho más grande. Se ancla al
+//     fondo del hero y su alto (--ph) usa todo el espacio libre bajo el
+//     navbar; el botón y la frase se fijan abajo, encima del torso. Se
+//     quitó la máscara radial (el PNG ya tiene fondo transparente).
 // ============================================================
 
 const BARBER_PHOTO_URL = '/Hero.png'
@@ -107,6 +111,14 @@ export function HeroSectionDesktop() {
         background: 'var(--pub-bg)',
         // Tamaño del wordmark: ~87% del ancho, pero sin pasar del 33% del alto.
         ['--wm' as string]: 'min(17vw, 33dvh)',
+        // Alto del retrato: TODO el espacio vertical que queda bajo el
+        // navbar y la parte alta de las letras (el retrato las pisa, efecto
+        // póster), menos el margen inferior donde vive el botón. Antes se
+        // restaban 240px + 80% del wordmark y la foto quedaba en ~300px
+        // (casi un tercio de lo que cabía); además estaba recortada por
+        // una máscara radial que se comía brazos y hombros.
+        ['--ph' as string]:
+          'clamp(380px, min(calc(100dvh - 96px - var(--wm) * 0.3 - 72px), 58vw), 900px)',
       } as React.CSSProperties}
     >
       {/* Fondo animado en WebGL — humo dorado sutil reactivo al mouse */}
@@ -132,145 +144,118 @@ export function HeroSectionDesktop() {
         style={{ background: 'linear-gradient(to top, var(--pub-bg) 0%, transparent 100%)' }}
       />
 
+      {/* Wordmark gigante: es el <h1> de la página. Usa el ancho real de
+          la sección (w-full) para quedar centrado de verdad. */}
       <div
-        className="relative z-10 w-full flex flex-col items-center"
+        className="relative z-10 flex w-full justify-center overflow-visible"
         // 96px = barra de navegación fija; el resto deja libre el acento de la Í.
         style={{ paddingTop: 'calc(96px + var(--wm) * 0.18)' }}
       >
-        {/* Bloque gráfico: wordmark gigante + retrato superpuesto.
-            El wordmark es el <h1> de la página. Usa el ancho real de la
-            sección (w-full), no el truco de 100vw, para quedar centrado
-            de verdad aunque haya scrollbar. */}
-        <div className="relative w-full flex flex-col items-center">
-          <div className="flex w-full justify-center overflow-visible">
-            <h1
-              ref={wordmarkRef}
-              className="font-display select-none leading-[0.82] tracking-tight text-center will-change-transform"
-              style={{
-                fontSize: 'var(--wm)',
-                color: 'var(--pub-gold-strong)',
-                fontWeight: 700,
-                opacity: 0.92,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              BARBERÍA
-            </h1>
-          </div>
+        <h1
+          ref={wordmarkRef}
+          className="font-display select-none leading-[0.82] tracking-tight text-center will-change-transform"
+          style={{
+            fontSize: 'var(--wm)',
+            color: 'var(--pub-gold-strong)',
+            fontWeight: 700,
+            opacity: 0.92,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          BARBERÍA
+        </h1>
+      </div>
 
-          {/* Retrato del barbero, superpuesto sobre el wordmark */}
+      {/* Retrato del barbero. Va anclado al fondo de la sección y centrado,
+          por encima del wordmark: la cabeza pisa las letras (efecto póster)
+          y el torso se desvanece hacia abajo, detrás del botón.
+          El contenedor exterior no recibe clics (pointer-events-none) para
+          no tapar el botón; el interior es el que se anima con el scroll. */}
+      <div
+        className="pointer-events-none absolute inset-x-0 z-[15] flex justify-center"
+        style={{ bottom: '72px' }}
+      >
+        <div
+          ref={photoRef}
+          className="relative shrink-0 will-change-transform"
+          style={{
+            height: 'var(--ph)',
+            // Misma proporción que public/Hero.png (458 x 544)
+            aspectRatio: '458 / 544',
+          }}
+        >
+          {/* Resplandor de estudio detrás del retrato */}
           <div
-            ref={photoRef}
-            className="relative mx-auto shrink-0 will-change-transform"
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-x-24 -inset-y-10 -z-10"
             style={{
-              aspectRatio: '3 / 4',
-              // Alto = lo que sobra de pantalla tras navbar, wordmark y botón.
-              height: 'clamp(260px, min(calc(100dvh - 240px - var(--wm) * 0.8), 42vw), 780px)',
-              // El retrato sube un poco sobre las letras (efecto póster).
-              marginTop: 'calc(var(--wm) * -0.2)',
+              background:
+                'radial-gradient(ellipse 50% 58% at 50% 42%, rgba(233,193,118,0.34) 0%, rgba(154,74,62,0.18) 48%, transparent 76%)',
+              filter: 'blur(40px)',
+            }}
+          />
+
+          {/* Hero.png ya es un recorte con fondo transparente, así que NO
+              necesita máscara radial (esa era la que lo achicaba y le
+              cortaba los brazos). Solo se desvanece el borde inferior para
+              fundirse con el fondo, y el drop-shadow dibuja una luz dorada
+              siguiendo la silueta real (no un rectángulo). */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={BARBER_PHOTO_URL}
+            alt="Barbero de BARBERÍA posando en el estudio"
+            className="absolute inset-0 h-full w-full object-contain object-bottom"
+            style={{
+              filter:
+                'grayscale(0.12) contrast(1.12) saturate(1.1) brightness(1) drop-shadow(0 0 26px rgba(233,193,118,0.24))',
+              maskImage: 'linear-gradient(to bottom, black 0%, black 80%, transparent 99%)',
+              WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 80%, transparent 99%)',
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Frase + botón de reserva (se animan juntos al hacer scroll).
+          Van fijados al fondo del hero para que el botón SIEMPRE se vea
+          sin hacer scroll, encima del torso del retrato. */}
+      <div
+        ref={buttonRef}
+        className="absolute inset-x-0 bottom-0 z-20 flex flex-col items-center pb-8 will-change-transform"
+      >
+        {/* Frase: borra este bloque si prefieres no mostrarla */}
+        <div className="flex items-center justify-center gap-4">
+          <span aria-hidden="true" className="h-px w-10 pub-barberpole shrink-0" />
+          <p
+            className="text-sm font-semibold uppercase tracking-[0.3em] whitespace-nowrap"
+            style={{ color: 'var(--pub-text-muted)' }}
+          >
+            El arte de la peluquería clásica
+          </p>
+          <span aria-hidden="true" className="h-px w-10 pub-barberpole shrink-0" />
+        </div>
+
+        {/* Botón principal de reserva: con icono de calendario, flecha que
+            invita a avanzar y un halo dorado que pulsa suave (solo si el
+            usuario no pidió reducir animaciones). */}
+        <div className="relative mt-5">
+          <span
+            aria-hidden="true"
+            className="absolute -inset-1.5 rounded-full opacity-60 blur-xl motion-safe:animate-pulse"
+            style={{ background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)' }}
+          />
+          <Link
+            href={ROUTES.reservar}
+            className="group relative inline-flex items-center justify-center gap-3 rounded-full font-bold uppercase transition-transform duration-200 hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pub-gold-strong)]/50 px-12 py-5 text-base tracking-[0.12em]"
+            style={{
+              background: 'linear-gradient(135deg, var(--pub-gold-strong) 0%, var(--pub-gold) 100%)',
+              color: 'var(--pub-on-gold)',
+              boxShadow: '0 12px 36px rgba(233,193,118,0.45), inset 0 1px 0 rgba(255,255,255,0.35)',
             }}
           >
-            {/* QA (jul 2026): resplandor de estudio detrás del retrato —
-                le da profundidad y un acabado "poster" en vez del recorte
-                plano que había antes. */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-16 -inset-y-16 -z-10"
-              style={{
-                background:
-                  'radial-gradient(ellipse 55% 60% at 50% 38%, rgba(233,193,118,0.35) 0%, rgba(154,74,62,0.18) 45%, transparent 75%)',
-                filter: 'blur(40px)',
-              }}
-            />
-
-            {/* QA (jul 2026, revisión 3): el contenedor con overflow-hidden
-                + esquinas redondeadas seguía leyéndose como "un cuadro"
-                porque el borde, aunque curvo, es una forma geométrica dura.
-                Se reemplaza por una máscara CSS (mask-image) con un
-                degradado radial: la foto se disuelve a transparencia total
-                de forma orgánica, sin ningún borde recto ni curvo, y lo que
-                se ve detrás es el fondo animado real de la sección (no un
-                parche de color sólido). Se define tanto `maskImage` como
-                `WebkitMaskImage` por compatibilidad. */}
-            <div
-              className="absolute inset-0"
-              style={{
-                maskImage:
-                  'radial-gradient(ellipse 58% 62% at 50% 40%, black 45%, rgba(0,0,0,0.7) 62%, transparent 88%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 58% 62% at 50% 40%, black 45%, rgba(0,0,0,0.7) 62%, transparent 88%)',
-              }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={BARBER_PHOTO_URL}
-                alt="Barbero de BARBERÍA posando en el estudio"
-                className="absolute inset-0 h-full w-full object-cover"
-                style={{
-                  filter: 'grayscale(0.18) contrast(1.18) saturate(1.15) brightness(0.98)',
-                }}
-              />
-
-              {/* Grading de color cálido sutil, sin oscurecer tanto como antes */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(to top, rgba(12,15,15,0.45) 0%, rgba(154,74,62,0.14) 42%, transparent 72%)',
-                  mixBlendMode: 'multiply',
-                }}
-              />
-              {/* Luz de borde (rim light) dorada para separar la silueta del fondo */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  boxShadow: 'inset 0 0 40px 6px rgba(233,193,118,0.14)',
-                  mixBlendMode: 'screen',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Frase + botón de reserva (se animan juntos al hacer scroll) */}
-          <div ref={buttonRef} className="relative flex flex-col items-center pb-6 will-change-transform">
-            {/* Frase: borra este bloque si prefieres no mostrarla */}
-            <div className="mt-3 flex items-center justify-center gap-4">
-              <span aria-hidden="true" className="h-px w-10 pub-barberpole shrink-0" />
-              <p
-                className="text-sm font-semibold uppercase tracking-[0.3em] whitespace-nowrap"
-                style={{ color: 'var(--pub-text-muted)' }}
-              >
-                El arte de la peluquería clásica
-              </p>
-              <span aria-hidden="true" className="h-px w-10 pub-barberpole shrink-0" />
-            </div>
-
-            {/* Botón principal de reserva: más grande, con icono de calendario,
-                flecha que invita a avanzar y un halo dorado que pulsa suave
-                (solo si el usuario no pidió reducir animaciones). */}
-            <div className="relative mt-5">
-              <span
-                aria-hidden="true"
-                className="absolute -inset-1.5 rounded-full opacity-60 blur-xl motion-safe:animate-pulse"
-                style={{ background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)' }}
-              />
-              <Link
-                href={ROUTES.reservar}
-                className="group relative inline-flex items-center justify-center gap-3 rounded-full font-bold uppercase transition-transform duration-200 hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pub-gold-strong)]/50 px-12 py-5 text-base tracking-[0.12em]"
-                style={{
-                  background: 'linear-gradient(135deg, var(--pub-gold-strong) 0%, var(--pub-gold) 100%)',
-                  color: 'var(--pub-on-gold)',
-                  boxShadow: '0 12px 36px rgba(233,193,118,0.45), inset 0 1px 0 rgba(255,255,255,0.35)',
-                }}
-              >
-                {IconCalendario}
-                Reservar mi cita
-                {IconFlecha}
-              </Link>
-            </div>
-          </div>
+            {IconCalendario}
+            Reservar mi cita
+            {IconFlecha}
+          </Link>
         </div>
       </div>
     </section>

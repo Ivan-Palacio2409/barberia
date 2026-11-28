@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { Cita, Cliente } from '@/types'
 import { logger } from '@/lib/logger'
 import type { ClienteConFrecuencia, ClientesConFrecuenciaResult } from '@/services/clientes'
+import { hoyISO } from '@/lib/date-utils'
 
 // ============================================================
 // src/services/clientes-ssr.ts
@@ -72,6 +73,7 @@ export async function buscarClientes(query: string): Promise<ClienteConFrecuenci
   const hoy = new Date()
   const limite60 = new Date(hoy)
   limite60.setDate(hoy.getDate() - 60)
+  const hoyStr = hoyISO()
 
   return (data as (Cliente & { citas: { id: string; estado: string; fecha: string }[] })[]).map((c) => {
     const completadas = c.citas.filter((ct) => ct.estado === 'completada')
@@ -81,11 +83,19 @@ export async function buscarClientes(query: string): Promise<ClienteConFrecuenci
 
     const inactivo = !ultimaCompletada || ultimaCompletada < limite60
 
+    // Próxima cita pendiente/confirmada desde hoy (misma regla que la migración 042)
+    const proxima = c.citas
+      .filter((ct) => (ct.estado === 'pendiente' || ct.estado === 'confirmada') && ct.fecha >= hoyStr)
+      .map((ct) => ct.fecha)
+      .sort()[0]
+
     return {
       ...c,
       total_citas: completadas.length,
       es_frecuente: completadas.length >= 3,
       inactivo,
+      citas_agendadas: c.citas.filter((ct) => ct.estado !== 'cancelada').length,
+      proxima_cita: proxima ?? null,
     }
   })
 }

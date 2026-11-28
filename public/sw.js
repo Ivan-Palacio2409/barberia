@@ -15,7 +15,7 @@
 // cache leen cada uno su propia copia del body, sin pisarse.
 // ============================================================
 
-const CACHE_NAME = 'forma-v3'
+const CACHE_NAME = 'forma-v4'
 const OFFLINE_URL = '/offline'
 
 const STATIC_PRECACHE = [
@@ -25,6 +25,11 @@ const STATIC_PRECACHE = [
   '/galeria',
   '/resenas',
 ]
+
+// ── Mensajes desde la pagina (actualizacion de la PWA) ────────
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
+})
 
 // ── Instalacion ───────────────────────────────────────────────
 self.addEventListener('install', (event) => {
@@ -134,8 +139,9 @@ self.addEventListener('push', (event) => {
   const title = payload.title ?? 'FORMA'
   const options = {
     body: payload.body ?? '',
-    icon: '/icons/icon-192.png',
-    badge: '/icons/icon-192.png',
+    // Las notificaciones del admin mandan su propio icono (admin-192.png).
+    icon: payload.icon ?? '/icons/icon-192.png',
+    badge: payload.badge ?? '/icons/icon-192.png',
     tag: payload.tag ?? 'forma-notif',
     renotify: true,
     data: { url: payload.url ?? '/cliente/mis-citas' },
@@ -155,15 +161,20 @@ self.addEventListener('notificationclick', (event) => {
     clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then((windowClients) => {
-        // Si ya hay una ventana abierta, enfocarla y navegar
-        for (const client of windowClients) {
-          if (client.url.includes(self.location.origin) && 'focus' in client) {
-            client.focus()
-            client.navigate(url)
-            return
-          }
+        const delOrigen = windowClients.filter(
+          (c) => c.url.includes(self.location.origin) && 'focus' in c
+        )
+        // Para avisos del admin se prefiere una ventana que ya este en /admin
+        // (la PWA instalada); si no hay, cualquier ventana del sitio.
+        const esAdmin = url.startsWith('/admin')
+        const destino =
+          (esAdmin && delOrigen.find((c) => new URL(c.url).pathname.startsWith('/admin'))) ||
+          delOrigen[0]
+
+        if (destino) {
+          return destino.focus().then((c) => (c && 'navigate' in c ? c.navigate(url) : undefined))
         }
-        // Si no, abrir nueva ventana
+        // Si no hay ventana abierta, abrir una nueva
         if (clients.openWindow) return clients.openWindow(url)
       })
   )

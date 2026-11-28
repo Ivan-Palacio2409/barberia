@@ -196,10 +196,10 @@ export function DetalleCitaShell({ cita, historial }: Props) {
                     )}
                   </div>
                   <Link
-                    href={`/admin/clientes/${cita.cliente_id}`}
+                    href={`/admin/clientes/${cita.cliente_id}?volver=${encodeURIComponent(`/admin/citas/${cita.id}`)}`}
                     className="text-xs text-primary hover:underline font-medium"
                   >
-                    Ver ficha
+                    Ver cliente
                   </Link>
                 </div>
               ) : (

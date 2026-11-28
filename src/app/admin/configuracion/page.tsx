@@ -11,6 +11,7 @@ import type { ConfiguracionNegocio } from '@/types'
 import { getConfiguracion } from '@/services/configuracion'
 import { FormConfiguracionNegocio } from '@/components/admin/configuracion'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
+import { AdminAppPrompt } from '@/components/admin/AdminAppPrompt'
 
 export default function AdminConfiguracionPage() {
   const [config,  setConfig]  = useState<ConfiguracionNegocio | null>(null)
@@ -33,6 +34,8 @@ export default function AdminConfiguracionPage() {
           Datos generales del negocio, tiempo de descanso entre citas y política de cancelación
         </p>
       </div>
+
+      <AdminAppPrompt variant="card" />
 
       {loading ? (
         <div className="flex justify-center py-20">

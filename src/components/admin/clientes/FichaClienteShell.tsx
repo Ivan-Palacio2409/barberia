@@ -7,6 +7,8 @@ import type { Cliente, Cita } from '@/types'
 import { actualizarCliente } from '@/services/clientes'
 import { GaleriaEstilos } from './GaleriaEstilos'
 import { HistorialCitas } from './HistorialCitas'
+import { hoyISO } from '@/lib/date-utils'
+import { construirEnlaceWhatsApp } from '@/lib/whatsapp'
 
 // ============================================================
 // FichaClienteShell.tsx — Fase 19
@@ -17,6 +19,25 @@ import { HistorialCitas } from './HistorialCitas'
 interface Props {
   cliente: Cliente
   historial: Cita[]
+  /** Pantalla desde la que se llegó (ya validada). Por defecto, la lista de clientes. */
+  volver?: string
+}
+
+/** Texto del botón "volver" según la pantalla de origen. */
+function etiquetaVolver(ruta: string): string {
+  if (ruta.startsWith('/admin/calendario')) return 'Volver al calendario'
+  if (ruta.startsWith('/admin/lista-espera')) return 'Volver a la lista de espera'
+  if (ruta.startsWith('/admin/citas')) return 'Volver a la cita'
+  if (ruta.startsWith('/admin/clientes')) return 'Volver a clientes'
+  if (ruta === '/admin') return 'Volver al panel'
+  return 'Volver'
+}
+
+/** "YYYY-MM-DD" -> fecha larga sin desfase de zona horaria (antes se mostraba un día antes). */
+function fechaLarga(fecha: string): string {
+  const soloFecha = fecha.slice(0, 10)
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(soloFecha) ? new Date(`${soloFecha}T12:00:00`) : new Date(fecha)
+  return d.toLocaleDateString('es-CO', { day: '2-digit', month: 'long', year: 'numeric' })
 }
 
 type Tab = 'info' | 'historial' | 'galeria'
@@ -34,7 +55,7 @@ function calcularFrecuencia(historial: Cita[]) {
   return { total: completadas.length, esFrecuente, inactivo }
 }
 
-export function FichaClienteShell({ cliente, historial }: Props) {
+export function FichaClienteShell({ cliente, historial, volver = '/admin/clientes' }: Props) {
   const [tab, setTab] = useState<Tab>('info')
   const [observaciones, setObservaciones] = useState(cliente.observaciones ?? '')
   const [guardando, setGuardando] = useState(false)
@@ -60,7 +81,12 @@ export function FichaClienteShell({ cliente, historial }: Props) {
       {/* Cabecera */}
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Link href="/admin/clientes" className="text-muted-foreground hover:text-foreground transition-colors">
+          <Link
+            href={volver}
+            aria-label={etiquetaVolver(volver)}
+            title={etiquetaVolver(volver)}
+            className="shrink-0 rounded-lg border border-border p-2 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
             </svg>
@@ -85,6 +111,9 @@ export function FichaClienteShell({ cliente, historial }: Props) {
             <p className="text-sm text-muted-foreground mt-0.5">
               {total} visita{total !== 1 ? 's' : ''} completada{total !== 1 ? 's' : ''}
             </p>
+            <Link href={volver} className="mt-1 inline-block text-xs font-medium text-primary hover:underline">
+              {etiquetaVolver(volver)}
+            </Link>
           </div>
         </div>
       </div>
@@ -122,7 +151,19 @@ export function FichaClienteShell({ cliente, historial }: Props) {
             <dl className="space-y-3 text-sm">
               <div className="flex gap-3">
                 <dt className="w-28 text-muted-foreground shrink-0">Telefono</dt>
-                <dd className="text-foreground">{cliente.telefono}</dd>
+                <dd className="text-foreground">
+                  <span>{cliente.telefono}</span>
+                  {construirEnlaceWhatsApp(cliente.telefono, '') && (
+                    <a
+                      href={construirEnlaceWhatsApp(cliente.telefono, '') ?? undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ml-3 inline-block rounded-md border border-green-300 px-2 py-0.5 text-xs font-medium text-green-700 hover:bg-green-50 transition-colors"
+                    >
+                      WhatsApp
+                    </a>
+                  )}
+                </dd>
               </div>
               {cliente.email && (
                 <div className="flex gap-3">
@@ -141,11 +182,7 @@ export function FichaClienteShell({ cliente, historial }: Props) {
               {cliente.fecha_ultima_visita && (
                 <div className="flex gap-3">
                   <dt className="w-28 text-muted-foreground shrink-0">Ultima visita</dt>
-                  <dd className="text-foreground">
-                    {new Date(cliente.fecha_ultima_visita).toLocaleDateString('es-CO', {
-                      day: '2-digit', month: 'long', year: 'numeric',
-                    })}
-                  </dd>
+                  <dd className="text-foreground">{fechaLarga(cliente.fecha_ultima_visita)}</dd>
                 </div>
               )}
               <div className="flex gap-3">
@@ -195,8 +232,12 @@ export function FichaClienteShell({ cliente, historial }: Props) {
                   value: historial.filter((c) => c.estado === 'completada').length,
                 },
                 {
-                  label: 'Citas pendientes',
-                  value: historial.filter((c) => c.estado === 'pendiente').length,
+                  // Las reservas quedan 'confirmada', no 'pendiente': antes este
+                  // contador siempre marcaba 0. Ahora cuenta las citas futuras.
+                  label: 'Próximas citas',
+                  value: historial.filter(
+                    (c) => (c.estado === 'pendiente' || c.estado === 'confirmada') && c.fecha.slice(0, 10) >= hoyISO()
+                  ).length,
                 },
                 {
                   label: 'Citas canceladas',

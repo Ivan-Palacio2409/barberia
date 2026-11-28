@@ -210,6 +210,11 @@ export interface ClienteConFrecuencia extends Cliente {
   total_citas: number
   es_frecuente: boolean
   inactivo: boolean
+  // Opcionales: los devuelve get_clientes_con_frecuencia() tras la migración
+  // 042. Si la migración aún no se ejecutó, simplemente no vienen y la
+  // lista funciona igual (sin la columna "Próxima cita").
+  citas_agendadas?: number
+  proxima_cita?: string | null
 }
 
 export interface ClientesConFrecuenciaResult {

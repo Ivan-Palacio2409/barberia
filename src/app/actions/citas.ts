@@ -10,6 +10,7 @@ import { BUCKETS, ALLOWED_TYPES, MAX_FILE_SIZE } from '@/lib/supabase/storage'
 import { logger } from '@/lib/logger'
 import { checkRateLimitDistributed } from '@/lib/rate-limit'
 import { hoyISO } from '@/lib/date-utils'
+import { notificarAdminNuevaReserva } from '@/lib/push/admin-push'
 
 // ============================================================
 // Server Action — crearCitaCompleta
@@ -326,6 +327,16 @@ export async function crearCitaCompleta(
   if (errorNotifAdmin) {
     logger.error('[crearCitaCompleta] No se pudo registrar el aviso al admin:', citaId, errorNotifAdmin.message)
   }
+
+  // ── 5a-bis. Push al celular del admin (PWA) ───────────────
+  // Aviso inmediato en el teléfono. Nunca lanza ni bloquea la reserva:
+  // si falla (VAPID sin configurar, sin dispositivos...) solo se loguea.
+  await notificarAdminNuevaReserva({
+    citaId,
+    clienteId: input.clienteId,
+    fecha: input.fecha,
+    horaInicio: input.horaInicio,
+  })
 
   // ── 5b. Programar recordatorios (H5) ──────────────────────
   // El aviso de confirmación se envía de inmediato (fecha_programada = ahora);

@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/client'
+import { BotonVolver } from '@/components/auth/BotonVolver'
 
 // ============================================================
 // /recuperar-contrasena — Fase 7
@@ -69,6 +70,8 @@ export default function RecuperarContrasenaPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-secondary px-4 py-12">
       <div className="w-full max-w-sm space-y-6">
+        <BotonVolver href="/login" etiqueta="Volver al inicio de sesión" />
+
         <div className="text-center">
           <h1 className="font-playfair text-3xl font-semibold text-gray-800">
             Recuperar contraseña

@@ -23,6 +23,8 @@ type Vista = 'dia' | 'semana' | 'mes'
 interface Props {
   citasIniciales: CitaCalendario[]
   fechaInicial: string
+  /** Vista con la que abre (por defecto "dia"). Viene de la URL al regresar de otra pantalla. */
+  vistaInicial?: Vista
   /** Rango (YYYY-MM-DD) que ya viene cargado desde el servidor */
   rangoInicial?: { desde: string; hasta: string }
 }
@@ -49,10 +51,10 @@ function sumarMeses(iso: string, n: number) {
   return `${ny}-${pad2(nm + 1)}-${pad2(Math.min(d, ultimo))}`
 }
 
-export function CalendarioShell({ citasIniciales, fechaInicial, rangoInicial }: Props) {
+export function CalendarioShell({ citasIniciales, fechaInicial, vistaInicial, rangoInicial }: Props) {
   const router = useRouter()
   // La vista por defecto es "Día" (lo que la administradora usa más).
-  const [vista, setVista] = useState<Vista>('dia')
+  const [vista, setVista] = useState<Vista>(vistaInicial ?? 'dia')
   const [fechaActual, setFechaActual] = useState(fechaInicial)
   const [citas, setCitas] = useState<CitaCalendario[]>(citasIniciales)
   const [slotSeleccionado, setSlotSeleccionado] = useState<{ fecha: string; hora: string } | null>(null)
@@ -92,6 +94,21 @@ export function CalendarioShell({ citasIniciales, fechaInicial, rangoInicial }: 
     })
     return () => { cancelado = true }
   }, [fechaActual])
+
+  // ── Recordar día y vista en la URL ──────────────────────────
+  // replaceState (no router.replace) para no volver a pedir datos al
+  // servidor en cada clic. Así, al abrir "Ver cliente" desde una cita y
+  // pulsar "volver", el calendario regresa al mismo día y vista.
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href)
+      url.searchParams.set('fecha', fechaActual)
+      url.searchParams.set('vista', vista)
+      window.history.replaceState(window.history.state, '', url)
+    } catch {
+      // Sin acceso a la URL: el calendario funciona igual, solo no recuerda la posición
+    }
+  }, [fechaActual, vista])
 
   // ── Realtime: aplicar cambios sin recargar ─────────────────
   useCitasRealtime(useCallback((citaCambio, eventType) => {

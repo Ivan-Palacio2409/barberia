@@ -30,6 +30,7 @@ import { dispatch } from '@/lib/notifications/dispatcher'
 import type { ResumenCitaAdmin } from '@/lib/notifications/index'
 import type { Cliente } from '@/types'
 import { logger } from '@/lib/logger'
+import { enviarPushAdmin } from '@/lib/push/admin-push'
 import { hoyDate } from '@/lib/date-utils'
 
 export const dynamic = 'force-dynamic'
@@ -78,9 +79,11 @@ async function enviarResumenDiario(req: NextRequest) {
 
   const adminEmail = process.env.ADMIN_EMAIL
   const adminWhatsapp = process.env.ADMIN_WHATSAPP_PHONE
-  if (!adminEmail && !adminWhatsapp) {
-    logger.warn('[resumen-diario] ADMIN_EMAIL/ADMIN_WHATSAPP_PHONE no configurados — no se envía el resumen.')
-    return NextResponse.json({ ok: true, enviado: false, motivo: 'admin sin contacto configurado' })
+  // El resumen también llega por push a la app del admin, así que ya no se
+  // corta aquí si no hay email/WhatsApp: solo se omite ese canal.
+  const hayContacto = Boolean(adminEmail || adminWhatsapp)
+  if (!hayContacto) {
+    logger.warn('[resumen-diario] ADMIN_EMAIL/ADMIN_WHATSAPP_PHONE no configurados — solo se enviará el push.')
   }
 
   // ?momento=hoy → corrida de la mañana (citas de HOY, offset 0).
@@ -115,19 +118,42 @@ async function enviarResumenDiario(req: NextRequest) {
     servicios: nombreServicios(c.cita_servicios) || 'Sin servicios',
   }))
 
+  // ── Push a la app del admin ───────────────────────────────
+  const etiquetaDia = esHoy ? 'hoy' : 'mañana'
+  const total = resumenCitas.length
+  const lineas = resumenCitas
+    .slice(0, 4)
+    .map((c) => `${c.hora_inicio.slice(0, 5)} ${c.cliente_nombre}`)
+    .join('\n')
+  const push = await enviarPushAdmin({
+    title: `Agenda de ${etiquetaDia}: ${total} cita${total === 1 ? '' : 's'}`,
+    body: total > 0 ? lineas + (total > 4 ? `\n+${total - 4} más` : '') : `No tienes citas para ${etiquetaDia}.`,
+    url: '/admin/calendario',
+    tag: `resumen-${esHoy ? 'hoy' : 'manana'}`,
+  })
+
+  // ── Email / WhatsApp (solo si hay contacto configurado) ───
   // "cliente" ficticio solo para satisfacer la forma de NotificationPayload;
   // el envío real va a `contacto` (admin), no a este objeto.
-  const clienteFicticio: Cliente = { id: 'admin', nombre: 'Admin' } as Cliente
+  let ok = false
+  if (hayContacto) {
+    const clienteFicticio: Cliente = { id: 'admin', nombre: 'Admin' } as Cliente
+    ok = await dispatch(
+      'resumen_diario_admin',
+      clienteFicticio,
+      undefined,
+      'whatsapp',
+      { email: adminEmail, telefono: adminWhatsapp },
+      resumenCitas,
+      esHoy,
+    )
+  }
 
-  const ok = await dispatch(
-    'resumen_diario_admin',
-    clienteFicticio,
-    undefined,
-    'whatsapp',
-    { email: adminEmail, telefono: adminWhatsapp },
-    resumenCitas,
-    esHoy,
-  )
-
-  return NextResponse.json({ ok: true, enviado: ok, momento: esHoy ? 'hoy' : 'mañana', citas: resumenCitas.length })
+  return NextResponse.json({
+    ok: true,
+    enviado: ok,
+    push: push.enviadas,
+    momento: esHoy ? 'hoy' : 'mañana',
+    citas: resumenCitas.length,
+  })
 }

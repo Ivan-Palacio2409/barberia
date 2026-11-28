@@ -5,12 +5,15 @@ import { CampanaNotificaciones } from './CampanaNotificaciones'
 import { CerrarSesionBoton } from './CerrarSesionBoton'
 import { AdminMobileMenuButton } from './AdminMobileMenuButton'
 import { hoyLegible } from '@/lib/date-utils'
+import { AutoHideHeader } from '@/components/shared/AutoHideHeader'
 
 // ============================================================
 // AdminNavbar.tsx — Fase 24
 // Barra superior con nombre del admin, campana de
 // notificaciones pendientes y acceso rapido al perfil.
 // Server Component — los datos se leen en el servidor.
+// Sticky top-0 con auto-ocultado: desaparece al bajar y reaparece
+// apenas se sube un poco (AutoHideHeader), igual que el sitio público.
 // ============================================================
 
 export async function AdminNavbar() {
@@ -32,7 +35,7 @@ export async function AdminNavbar() {
   const hoy = hoyLegible()
 
   return (
-    <header className="h-14 bg-card border-b border-border flex items-center justify-between gap-2 px-3 sm:px-6">
+    <AutoHideHeader className="sticky top-0 z-40 h-14 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 border-b border-border flex items-center justify-between gap-2 px-3 sm:px-6">
       <div className="flex items-center gap-2 min-w-0">
         <AdminMobileMenuButton />
         <p className="text-sm text-muted-foreground capitalize truncate">{hoy}</p>
@@ -58,6 +61,6 @@ export async function AdminNavbar() {
 
         <CerrarSesionBoton />
       </div>
-    </header>
+    </AutoHideHeader>
   )
 }

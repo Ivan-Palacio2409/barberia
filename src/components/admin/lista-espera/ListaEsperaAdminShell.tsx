@@ -13,6 +13,12 @@ import {
 } from '@/app/actions/lista-espera-admin'
 import type { ListaEsperaConCliente } from '@/services/lista-espera-admin'
 import type { EstadoListaEspera } from '@/types'
+import { ModalWhatsApp } from './ModalWhatsApp'
+import {
+  construirEnlaceWhatsApp,
+  mensajeCitaAgendada,
+  mensajeCupoDisponible,
+} from '@/lib/whatsapp'
 
 // ============================================================
 // ListaEsperaAdminShell.tsx — Fase 23
@@ -60,6 +66,23 @@ function formatFechaCorta(s: string) {
   })
 }
 
+// Mensaje de WhatsApp según el estado de la solicitud (para el botón
+// "WhatsApp" de cada fila): si ya está agendada se confirma la cita;
+// si no, se avisa que hay cupo.
+function mensajeParaSolicitud(s: ListaEsperaConCliente): string {
+  const datos = { nombre: s.cliente.nombre, fecha: s.fecha_solicitada, hora: s.hora_solicitada }
+  return s.estado === 'convertido' ? mensajeCitaAgendada(datos) : mensajeCupoDisponible(datos)
+}
+
+// Datos del modal de WhatsApp que se abre tras una acción
+interface ModalWhatsAppState {
+  titulo: string
+  resumen: string
+  nombre: string
+  telefono: string
+  mensaje: string
+}
+
 // Boton de accion individual
 function AccionBtn({
   label,
@@ -105,6 +128,7 @@ export function ListaEsperaAdminShell({
   const [busqueda, setBusqueda] = useState('')
   const [accionId, setAccionId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [modalWhatsApp, setModalWhatsApp] = useState<ModalWhatsAppState | null>(null)
   const [, startTransition] = useTransition()
 
   const filtradas = solicitudes.filter(s => {
@@ -122,10 +146,11 @@ export function ListaEsperaAdminShell({
     )
   }
 
-  async function ejecutarAccion(
+  async function ejecutarAccion<R extends { error?: string }>(
     id: string,
-    accion: () => Promise<{ error?: string }>,
-    nuevoEstado: EstadoListaEspera
+    accion: () => Promise<R>,
+    nuevoEstado: EstadoListaEspera,
+    onExito?: (resultado: R) => void
   ) {
     setAccionId(id)
     setErrorMsg(null)
@@ -134,6 +159,7 @@ export function ListaEsperaAdminShell({
       setErrorMsg(result.error)
     } else {
       startTransition(() => actualizarEstado(id, nuevoEstado))
+      onExito?.(result)
     }
     setAccionId(null)
   }
@@ -161,13 +187,13 @@ export function ListaEsperaAdminShell({
             <span className="mt-0.5 shrink-0 rounded-md border border-primary/30 px-2 py-0.5 text-xs font-medium text-primary">
               Avisar que hay cupo
             </span>
-            <span>le manda un mensaje para que sepa que se liberó espacio. No crea ninguna cita.</span>
+            <span>abre su WhatsApp con un mensaje listo para avisarle que se liberó espacio. No crea ninguna cita.</span>
           </li>
           <li className="flex gap-2">
             <span className="mt-0.5 shrink-0 rounded-md border border-green-300 px-2 py-0.5 text-xs font-medium text-green-700">
               Agendar cita
             </span>
-            <span>crea la cita ya confirmada en el calendario, en la fecha y hora que pidió, y se lo avisa.</span>
+            <span>crea la cita ya confirmada en el calendario, en la fecha y hora que pidió, y abre su WhatsApp con los detalles listos para enviarle.</span>
           </li>
         </ul>
       </div>
@@ -318,23 +344,60 @@ export function ListaEsperaAdminShell({
                   <div className="flex flex-wrap gap-1.5 md:justify-end">
                     {/* Ver cliente */}
                     <Link
-                      href={`/admin/clientes/${s.cliente.id}`}
+                      href={`/admin/clientes/${s.cliente.id}?volver=${encodeURIComponent('/admin/lista-espera')}`}
                       className="px-2.5 py-1 rounded-md text-xs font-medium border border-border text-muted-foreground hover:bg-muted transition-colors"
                     >
                       Ver cliente
                     </Link>
 
+                    {/* WhatsApp — abre el chat del cliente con el mensaje listo.
+                        Sirve para reenviar el aviso las veces que haga falta. */}
+                    {s.estado !== 'cancelado' && (() => {
+                      const enlace = construirEnlaceWhatsApp(s.cliente.telefono, mensajeParaSolicitud(s))
+                      return enlace ? (
+                        <a
+                          href={enlace}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={s.estado === 'convertido'
+                            ? 'Abre el WhatsApp del cliente con los detalles de su cita.'
+                            : 'Abre el WhatsApp del cliente para avisarle que hay cupo.'}
+                          className="px-2.5 py-1 rounded-md text-xs font-medium border border-green-300 text-green-700 hover:bg-green-50 transition-colors"
+                        >
+                          WhatsApp
+                        </a>
+                      ) : (
+                        <span
+                          title="El teléfono de este cliente no parece válido."
+                          className="px-2.5 py-1 rounded-md text-xs font-medium border border-border text-muted-foreground/50 cursor-not-allowed"
+                        >
+                          WhatsApp
+                        </span>
+                      )
+                    })()}
+
                     {/* Avisar que hay cupo — solo si en_espera */}
                     {s.estado === 'en_espera' && (
                       <AccionBtn
                         label="Avisar que hay cupo"
-                        title="Le manda un mensaje al cliente avisando que se liberó espacio. No crea la cita."
+                        title="Abre el WhatsApp del cliente con un mensaje avisando que se liberó espacio. No crea la cita."
                         variant="default"
                         disabled={enProgreso}
                         onClick={() => ejecutarAccion(
                           s.id,
                           () => actionNotificarListaEspera(s.id),
-                          'notificado'
+                          'notificado',
+                          () => setModalWhatsApp({
+                            titulo: 'Cupo avisado',
+                            resumen: `${formatFecha(s.fecha_solicitada)}${formatHora(s.hora_solicitada) ? ` · ${formatHora(s.hora_solicitada)}` : ''}`,
+                            nombre: s.cliente.nombre,
+                            telefono: s.cliente.telefono,
+                            mensaje: mensajeCupoDisponible({
+                              nombre: s.cliente.nombre,
+                              fecha: s.fecha_solicitada,
+                              hora: s.hora_solicitada,
+                            }),
+                          })
                         )}
                       />
                     )}
@@ -343,20 +406,38 @@ export function ListaEsperaAdminShell({
                     {(s.estado === 'en_espera' || s.estado === 'notificado') && (
                       <AccionBtn
                         label="Agendar cita"
-                        title="Crea la cita confirmada en el calendario con la fecha y hora que pidió el cliente."
+                        title="Crea la cita confirmada en el calendario con la fecha y hora que pidió el cliente y abre su WhatsApp con los detalles."
                         variant="success"
                         disabled={enProgreso}
                         onClick={() => {
                           const hora = formatHora(s.hora_solicitada)
                           const ok = window.confirm(
                             `¿Agendar la cita de ${s.cliente.nombre} el ${formatFecha(s.fecha_solicitada)}` +
-                              `${hora ? ` a las ${hora}` : ''}?\n\nQuedará confirmada en el calendario y se le avisará al cliente.`
+                              `${hora ? ` a las ${hora}` : ''}?\n\nQuedará confirmada en el calendario y se abrirá su WhatsApp con los detalles para que se los envíes.`
                           )
                           if (!ok) return
                           void ejecutarAccion(
                             s.id,
                             () => actionConvertirListaEspera(s.id),
-                            'convertido'
+                            'convertido',
+                            (resultado) => {
+                              const c = resultado.cita
+                              const horaIni = c?.hora_inicio ?? s.hora_solicitada
+                              setModalWhatsApp({
+                                titulo: 'Cita agendada',
+                                resumen: `${formatFecha(s.fecha_solicitada)}${formatHora(horaIni) ? ` · ${formatHora(horaIni)}` : ''}`,
+                                nombre: s.cliente.nombre,
+                                telefono: s.cliente.telefono,
+                                mensaje: mensajeCitaAgendada({
+                                  nombre: s.cliente.nombre,
+                                  fecha: c?.fecha ?? s.fecha_solicitada,
+                                  hora: horaIni,
+                                  horaFin: c?.hora_fin,
+                                  servicios: c?.servicios,
+                                  precioTotal: c?.precio_total,
+                                }),
+                              })
+                            }
                           )
                         }}
                       />
@@ -395,6 +476,14 @@ export function ListaEsperaAdminShell({
             })}
           </div>
         </div>
+      )}
+
+      {/* Mensaje de WhatsApp listo para enviar (tras Agendar / Avisar cupo) */}
+      {modalWhatsApp && (
+        <ModalWhatsApp
+          {...modalWhatsApp}
+          onClose={() => setModalWhatsApp(null)}
+        />
       )}
     </div>
   )

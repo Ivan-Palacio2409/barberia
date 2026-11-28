@@ -8,12 +8,19 @@ import { UserMenu } from '@/components/auth/UserMenu'
 import { ROUTES } from '@/constants'
 import { ClienteNotifBell } from '@/components/shared/ClienteNotifBell'
 import { createClient } from '@/lib/supabase/client'
+import { AutoHideHeader } from '@/components/shared/AutoHideHeader'
 
 export function Navbar() {
   const { user, loading } = useAuth()
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [clienteId, setClienteId] = useState<string | null>(null)
+  // Al ir a iniciar sesión se recuerda la página actual para que el
+  // botón "Volver" (y el login exitoso) regresen exactamente aquí.
+  const loginHref =
+    pathname && pathname !== '/'
+      ? `${ROUTES.login}?redirect=${encodeURIComponent(pathname)}`
+      : ROUTES.login
 
   useEffect(() => {
     if (!user) { setClienteId(null); return }
@@ -35,7 +42,8 @@ export function Navbar() {
   ]
 
   return (
-    <header
+    <AutoHideHeader
+      disabled={open}
       className="fixed top-0 left-0 right-0 z-50"
       style={{
         background: 'rgba(18, 20, 20, 0.9)',
@@ -97,7 +105,7 @@ export function Navbar() {
                 </div>
               ) : (
                 <Link
-                  href={ROUTES.login}
+                  href={loginHref}
                   className="px-3 py-2 text-sm font-medium rounded-md transition-colors hover:bg-white/[0.04]"
                   style={{ color: 'var(--pub-text-muted)' }}
                 >
@@ -161,7 +169,7 @@ export function Navbar() {
           <hr className="my-2" style={{ borderColor: 'var(--pub-border)' }} />
           {!loading && !user && (
             <Link
-              href={ROUTES.login}
+              href={loginHref}
               onClick={() => setOpen(false)}
               className="text-base font-medium py-2.5 px-1"
               style={{ color: 'var(--pub-text-muted)' }}
@@ -180,6 +188,6 @@ export function Navbar() {
           </Link>
         </div>
       )}
-    </header>
+    </AutoHideHeader>
   )
 }

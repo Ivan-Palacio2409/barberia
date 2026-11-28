@@ -3,7 +3,10 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import type { CitaCalendario } from '@/types'
+import Link from 'next/link'
 import { formatFechaLarga } from '@/lib/disponibilidad-utils'
+import { conVolver } from '@/lib/volver'
+import { construirEnlaceWhatsApp, mensajeCitaConfirmada } from '@/lib/whatsapp'
 
 // ============================================================
 // ModalReciboCita.tsx
@@ -54,6 +57,26 @@ export function ModalReciboCita({ cita, onClose }: Props) {
   useEffect(() => setMontado(true), [])
   if (!montado) return null
 
+  // Pantalla actual (con día y vista del calendario): a ella vuelve la ficha del cliente.
+  const origen = `${window.location.pathname}${window.location.search}`
+  const hrefCliente = conVolver(`/admin/clientes/${cita.cliente.id}`, origen)
+
+  // Mensaje de confirmación listo para enviar por WhatsApp (solo si la cita sigue vigente)
+  const enlaceWhatsApp =
+    cita.estado === 'cancelada'
+      ? null
+      : construirEnlaceWhatsApp(
+          cita.cliente.telefono,
+          mensajeCitaConfirmada({
+            nombre: cita.cliente.nombre,
+            fecha: cita.fecha,
+            hora: cita.hora_inicio,
+            horaFin: cita.hora_fin,
+            servicios: cita.servicios.map((s) => s.nombre),
+            precioTotal: cita.precio_total,
+          })
+        )
+
   return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
@@ -82,7 +105,18 @@ export function ModalReciboCita({ cita, onClose }: Props) {
           </Fila>
 
           <Fila icon={<IconPersona />} label="CLIENTE">
-            {cita.cliente.nombre} · {cita.cliente.telefono}
+            <span className="block">{cita.cliente.nombre}</span>
+            <span className="block text-muted-foreground font-normal">{cita.cliente.telefono}</span>
+            <Link
+              href={hrefCliente}
+              className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              Ver cliente
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12" />
+                <polyline points="12 5 19 12 12 19" />
+              </svg>
+            </Link>
           </Fila>
 
           <div className="py-3">
@@ -116,6 +150,17 @@ export function ModalReciboCita({ cita, onClose }: Props) {
         )}
 
         <div className="flex gap-2 pt-1">
+          {enlaceWhatsApp && (
+            <a
+              href={enlaceWhatsApp}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Abre el WhatsApp del cliente con los detalles de su cita"
+              className="flex-1 py-2 rounded-lg border border-green-300 text-center text-sm font-medium text-green-700 hover:bg-green-50 transition-colors"
+            >
+              WhatsApp
+            </a>
+          )}
           <button
             onClick={onClose}
             className="flex-1 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition-colors"

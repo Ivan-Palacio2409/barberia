@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { AdminSidebarProvider } from './AdminSidebarContext'
+import { AdminAppPrompt } from './AdminAppPrompt'
 
 // ============================================================
 // AdminShell.tsx
@@ -51,9 +52,13 @@ export function AdminShell({ children, sidebar, navbar }: AdminShellProps) {
       <div className="admin-theme flex min-h-screen bg-background">
         {sidebar}
 
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        {/* Sin overflow-hidden aquí: si no, el navbar sticky no se queda fijo al hacer scroll */}
+        <div className="flex-1 flex flex-col min-w-0">
           {navbar}
-          <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6">{children}</main>
+          <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+            <AdminAppPrompt variant="banner" />
+            {children}
+          </main>
         </div>
       </div>
     </AdminSidebarProvider>

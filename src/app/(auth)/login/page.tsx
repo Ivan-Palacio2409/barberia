@@ -8,6 +8,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import type { z } from 'zod'
 import { useAuth } from '@/hooks/useAuth'
 import { loginSchema } from '@/lib/validations'
+import { BotonVolver } from '@/components/auth/BotonVolver'
+import { destinoVolverAuth } from '@/lib/volver'
 
 // ============================================================
 // /login — Fase 7
@@ -89,6 +91,12 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-secondary px-4 py-12">
       <div className="w-full max-w-sm space-y-6">
+        {/* Volver a la pantalla desde la que se llegó (o al inicio) */}
+        <BotonVolver
+          href={destinoVolverAuth(redirect)}
+          etiqueta={destinoVolverAuth(redirect) === '/' ? 'Volver al inicio' : 'Volver'}
+        />
+
         {/* Logo / título */}
         <div className="text-center">
           <h1 className="font-playfair text-3xl font-semibold text-gray-800">
@@ -195,7 +203,10 @@ export default function LoginPage() {
         {/* Registro */}
         <p className="text-center text-sm text-gray-500">
           No tienes cuenta?{' '}
-          <Link href="/registro" className="font-medium text-primary hover:underline">
+          <Link
+            href={`/registro?redirect=${encodeURIComponent(redirect)}`}
+            className="font-medium text-primary hover:underline"
+          >
             Regístrate aquí
           </Link>
         </p>

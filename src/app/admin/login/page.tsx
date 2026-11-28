@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/hooks/useAuth'
+import { BotonVolver } from '@/components/auth/BotonVolver'
 
 // ============================================================
 // /admin/login — login dedicado para el panel administrativo.
@@ -85,6 +86,11 @@ export default function AdminLoginPage() {
           border: '1px solid var(--pub-border)',
         }}
       >
+        {/* Volver al sitio público */}
+        <div className="mb-4">
+          <BotonVolver href="/" etiqueta="Volver al inicio" tono="oscuro" />
+        </div>
+
         {/* Encabezado */}
         <div className="mb-6 text-center">
           <h1

@@ -17,6 +17,17 @@ export interface ListaEsperaConCliente extends Omit<ListaEspera, 'cliente'> {
   }
 }
 
+// Detalle de la cita creada al agendar desde la lista de espera. Se
+// devuelve al panel para armar el mensaje de WhatsApp con los datos
+// reales (fecha, hora, servicios y total).
+export interface DetalleCitaAgendada {
+  fecha: string
+  hora_inicio: string
+  hora_fin: string
+  servicios: string[]
+  precio_total: number
+}
+
 export async function getListaEsperaAdmin(
   estado?: EstadoListaEspera | ''
 ): Promise<ListaEsperaConCliente[]> {
@@ -141,7 +152,7 @@ export async function cambiarEstadoListaEspera(
 export async function convertirListaEsperaEnCita(
   id: string,
   adminId: string
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; cita?: DetalleCitaAgendada }> {
   const supabase = await createClient()
 
   // Verificar que sea admin
@@ -180,7 +191,7 @@ export async function convertirListaEsperaEnCita(
   // Servicios activos del negocio (hoy solo existe "Corte")
   const { data: servicios, error: errServicios } = await supabase
     .from('servicios')
-    .select('id, duracion_minutos, precio')
+    .select('id, nombre, duracion_minutos, precio')
     .eq('activo', true)
 
   if (errServicios) {
@@ -263,7 +274,10 @@ export async function convertirListaEsperaEnCita(
     logger.error('[convertirListaEsperaEnCita] Cita creada pero no se pudo marcar la solicitud como convertida:', errEstado.message)
   }
 
-  // Avisar de inmediato al cliente que su cita quedo aceptada
+  // Registro in-app para la campana del cliente (si tiene cuenta). El
+  // aviso por WhatsApp lo envia la administradora desde el panel con un
+  // enlace click-to-chat (ver lib/whatsapp.ts): no hay API ni cron que
+  // envie estos registros automaticamente.
   const { error: errorNotif } = await supabase.from('notificaciones').insert({
     cliente_id: solicitud.cliente_id,
     cita_id: cita.id,
@@ -277,5 +291,14 @@ export async function convertirListaEsperaEnCita(
     logger.error('[convertirListaEsperaEnCita] No se pudo registrar la notificación de confirmación:', errorNotif.message)
   }
 
-  return { ok: true }
+  return {
+    ok: true,
+    cita: {
+      fecha: solicitud.fecha_solicitada,
+      hora_inicio: horaInicioFmt,
+      hora_fin: horaFin,
+      servicios: listaServicios.map((sv) => sv.nombre).filter(Boolean),
+      precio_total: precioTotal,
+    },
+  }
 }
