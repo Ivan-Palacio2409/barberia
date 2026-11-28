@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import type { DashboardStats, CitaDashboard, TopServicio } from '@/types'
-import { hoyDate, horaActualISO } from '@/lib/date-utils'
+import { hoyISO, horaActualISO, sumarDias } from '@/lib/date-utils'
+import { aArray, primero } from '@/lib/supabase/relaciones'
 import { logger } from '@/lib/logger'
 
 // ============================================================
@@ -9,53 +10,66 @@ import { logger } from '@/lib/logger'
 // Ya no rastrea ingresos/pagos: solo métricas operativas de citas
 // (volumen, asistencia, servicios más pedidos, clientes nuevos).
 // Solo se ejecuta en Server Components / Server Actions.
+//
+// Todas las fechas se calculan con date-utils (zona America/Bogota)
+// y aritmética sobre strings YYYY-MM-DD, sin depender de la zona
+// horaria del servidor (Vercel corre en UTC).
 // ============================================================
 
-// ── Fecha YYYY-MM-DD ─────────────────────────────────────────
-function toDateStr(d: Date): string {
-  return d.toISOString().slice(0, 10)
+// Select común para citas del dashboard (hoy + próximas).
+const CITA_DASHBOARD_SELECT = `
+  id,
+  fecha,
+  hora_inicio,
+  hora_fin,
+  estado,
+  precio_total,
+  clientes ( nombre ),
+  cita_servicios (
+    servicios ( nombre )
+  )
+`
+
+interface RawCitaDashboardRow {
+  id: string
+  fecha: string
+  hora_inicio: string
+  hora_fin: string
+  estado: string
+  precio_total: number | string | null
+  // Objeto o arreglo según la cardinalidad que infiera PostgREST.
+  clientes: { nombre: string } | { nombre: string }[] | null
+  cita_servicios:
+    | { servicios: { nombre: string } | { nombre: string }[] | null }[]
+    | null
 }
 
-// ── Normaliza relaciones de Supabase ─────────────────────────
-// Cuando una relación es de muchos-a-uno, Supabase la devuelve
-// como objeto ({ nombre: '...' }); cuando es de uno-a-muchos, como
-// arreglo ([{ nombre: '...' }]). El shape puede variar según cómo
-// Postgres/PostgREST infiera la cardinalidad de la FK, así que esta
-// función siempre devuelve un arreglo, sin importar cuál llegó.
-function toArray<T>(rel: T | T[] | null | undefined): T[] {
-  if (rel == null) return []
-  return Array.isArray(rel) ? rel : [rel]
+function mapCitaDashboard(c: RawCitaDashboardRow): CitaDashboard {
+  return {
+    id: c.id,
+    fecha: c.fecha,
+    hora_inicio: c.hora_inicio,
+    hora_fin: c.hora_fin,
+    estado: c.estado as CitaDashboard['estado'],
+    cliente_nombre: primero(c.clientes)?.nombre ?? 'Sin nombre',
+    servicios_nombres: aArray(c.cita_servicios)
+      .flatMap((cs) => aArray(cs.servicios).map((s) => s.nombre))
+      .filter(Boolean),
+    precio_total: Number(c.precio_total ?? 0),
+  }
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
   const supabase = await createClient()
 
-  const hoy = hoyDate()
-  const hoyStr = toDateStr(hoy)
-
-  // Inicio de semana (últimos 7 días)
-  const inicioSemana = new Date(hoy)
-  inicioSemana.setDate(hoy.getDate() - 6)
-  const inicioSemanaStr = toDateStr(inicioSemana)
-
-  // Inicio de mes
-  const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
-  const inicioMesStr = toDateStr(inicioMes)
+  const hoyStr = hoyISO()
+  const inicioSemanaStr = sumarDias(hoyStr, -6) // últimos 7 días
+  const inicioMesStr = `${hoyStr.slice(0, 8)}01`
 
   // ── Citas del día ─────────────────────────────────────────
   const { data: citasRaw, error: errCitasHoy } = await supabase
     .from('citas')
-    .select(`
-      id,
-      hora_inicio,
-      hora_fin,
-      estado,
-      precio_total,
-      clientes ( nombre ),
-      cita_servicios (
-        servicios ( nombre )
-      )
-    `)
+    .select(CITA_DASHBOARD_SELECT)
     .eq('fecha', hoyStr)
     .neq('estado', 'cancelada')
     .order('hora_inicio', { ascending: true })
@@ -64,34 +78,36 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     logger.error('[getDashboardStats] citas de hoy:', errCitasHoy.message)
   }
 
-  interface RawCitaHoyRow {
-    id: string
-    hora_inicio: string
-    hora_fin: string
-    estado: string
-    precio_total: number | string | null
-    clientes: { nombre: string } | { nombre: string }[] | null
-    cita_servicios: { servicios: { nombre: string } | { nombre: string }[] | null }[] | null
+  const citas_hoy: CitaDashboard[] = (
+    (citasRaw ?? []) as unknown as RawCitaDashboardRow[]
+  ).map(mapCitaDashboard)
+
+  // ── Próximas citas (hoy más tarde + días siguientes) ──────
+  // Antes la "próxima cita" solo miraba las citas de HOY, así que una
+  // reserva para mañana nunca aparecía. Ahora se busca desde hoy en
+  // adelante: las de hoy que ya pasaron de hora se descartan.
+  const ahora = horaActualISO() // HH:mm en Bogotá
+  const { data: proximasRaw, error: errProximas } = await supabase
+    .from('citas')
+    .select(CITA_DASHBOARD_SELECT)
+    .gte('fecha', hoyStr)
+    .in('estado', ['pendiente', 'confirmada'])
+    .order('fecha', { ascending: true })
+    .order('hora_inicio', { ascending: true })
+    .limit(20)
+
+  if (errProximas) {
+    logger.error('[getDashboardStats] próximas citas:', errProximas.message)
   }
 
-  const citas_hoy: CitaDashboard[] = (citasRaw ?? []).map((c: RawCitaHoyRow) => ({
-    id: c.id,
-    hora_inicio: c.hora_inicio,
-    hora_fin: c.hora_fin,
-    estado: c.estado as CitaDashboard['estado'],
-    cliente_nombre: toArray(c.clientes)[0]?.nombre ?? 'Sin nombre',
-    servicios_nombres: toArray(c.cita_servicios)
-      .flatMap((cs) => toArray(cs.servicios).map((s) => s.nombre))
-      .filter(Boolean),
-    precio_total: Number(c.precio_total ?? 0),
-  }))
+  const proximas_citas: CitaDashboard[] = (
+    (proximasRaw ?? []) as unknown as RawCitaDashboardRow[]
+  )
+    .map(mapCitaDashboard)
+    .filter((c) => c.fecha > hoyStr || c.hora_inicio.slice(0, 5) > ahora)
+    .slice(0, 8)
 
-  // ── Próxima cita ─────────────────────────────────────────
-  const ahora = horaActualISO()
-  const proxima_cita: CitaDashboard | null =
-    citas_hoy.find(
-      (c) => c.hora_inicio > ahora && (c.estado === 'pendiente' || c.estado === 'confirmada')
-    ) ?? null
+  const proxima_cita: CitaDashboard | null = proximas_citas[0] ?? null
 
   // ── Conteo de citas semana / mes ──────────────────────────
   const { count: citas_semana_count, error: errSemana } = await supabase
@@ -150,7 +166,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 
   const counts: Record<string, number> = {}
   ;(topRaw ?? []).forEach((r: { servicios: { nombre: string } | { nombre: string }[] | null }) => {
-    const nombre = toArray(r.servicios)[0]?.nombre
+    const nombre = primero(r.servicios)?.nombre
     if (nombre) counts[nombre] = (counts[nombre] ?? 0) + 1
   })
 
@@ -197,6 +213,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     tasa_asistencia_mes,
     citas_hoy,
     proxima_cita,
+    proximas_citas,
     top_servicios,
     clientes_nuevos_mes: clientes_nuevos_mes ?? 0,
     cancelaciones_semana: cancelaciones_semana ?? 0,

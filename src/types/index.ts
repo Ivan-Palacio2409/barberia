@@ -1,7 +1,7 @@
 // ============================================================
 // TIPOS — Fase 3: profiles, clientes, catálogo, consentimientos
 // ============================================================
-
+// src/types/index.ts
 export type Rol = 'administrador' | 'cliente'
 
 export interface Profile {
@@ -230,6 +230,9 @@ export interface DashboardStats {
   tasa_asistencia_mes: number // 0-100
   citas_hoy: CitaDashboard[]
   proxima_cita: CitaDashboard | null
+  // Próximas citas activas (hoy más tarde y días siguientes), en orden.
+  // La primera es `proxima_cita`.
+  proximas_citas: CitaDashboard[]
   top_servicios: TopServicio[]
   clientes_nuevos_mes: number
   cancelaciones_semana: number
@@ -238,6 +241,7 @@ export interface DashboardStats {
 
 export interface CitaDashboard {
   id: string
+  fecha: string // YYYY-MM-DD
   hora_inicio: string
   hora_fin: string
   estado: EstadoCita

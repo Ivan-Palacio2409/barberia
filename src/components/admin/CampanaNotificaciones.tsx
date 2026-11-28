@@ -85,10 +85,33 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
   }, [cargar])
 
   // Cualquier cambio en notificaciones puede afectar las alertas del
-  // admin (nueva reserva, cancelacion, resena) — recargamos.
-  useNotificacionesAdminRealtime(() => {
-    recargar()
-  })
+  // admin (nueva reserva, cancelacion, resena) — recargamos. Al
+  // (re)conectar el canal tambien se recarga, por si llego algo
+  // mientras la conexion estaba caida.
+  useNotificacionesAdminRealtime(
+    () => recargar(),
+    () => recargar()
+  )
+
+  // Respaldo por si Realtime no entrega el evento (conexion caida,
+  // Realtime sin habilitar, token vencido...): se vuelve a consultar
+  // cuando la pestana recupera el foco y cada 30 s mientras esta
+  // visible. Asi una reserva nueva siempre llega a la campana.
+  useEffect(() => {
+    function alVolver() {
+      if (document.visibilityState === 'visible') recargar()
+    }
+    document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('focus', alVolver)
+    const intervalo = setInterval(() => {
+      if (document.visibilityState === 'visible') cargar()
+    }, 30_000)
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('focus', alVolver)
+      clearInterval(intervalo)
+    }
+  }, [cargar, recargar])
 
   // Cerrar al hacer click fuera
   useEffect(() => {

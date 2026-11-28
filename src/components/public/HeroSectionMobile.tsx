@@ -17,14 +17,34 @@ import { ShaderBackground } from '@/components/public/ShaderBackground'
 //
 // FOTO PLACEHOLDER: reemplaza BARBER_PHOTO_URL por la foto real
 // (Supabase Storage o /public).
+//
+// Rediseño (nov 2026): igual que el de escritorio — el wordmark dice
+// "BARBERÍA" y es el <h1>, se quitó el título pequeño de arriba, la
+// frase va debajo del retrato y el botón es más grande y siempre
+// visible (el retrato se ajusta al alto de la pantalla).
 // ============================================================
 
 const BARBER_PHOTO_URL = '/Hero.png'
 
+const IconCalendario = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="18" rx="2" />
+    <line x1="16" y1="2" x2="16" y2="6" />
+    <line x1="8" y1="2" x2="8" y2="6" />
+    <line x1="3" y1="10" x2="21" y2="10" />
+  </svg>
+)
+
+const IconFlecha = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-1">
+    <line x1="5" y1="12" x2="19" y2="12" />
+    <polyline points="12 5 19 12 12 19" />
+  </svg>
+)
+
 export function HeroSectionMobile() {
   const sectionRef = useRef<HTMLElement>(null)
-  const titleRef = useRef<HTMLDivElement>(null)
-  const wordmarkRef = useRef<HTMLParagraphElement>(null)
+  const wordmarkRef = useRef<HTMLHeadingElement>(null)
   const photoRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLDivElement>(null)
 
@@ -50,10 +70,6 @@ export function HeroSectionMobile() {
           const raw = Math.min(Math.max(-rect.top / (rect.height * 0.78), 0), 1)
           const p = easeInCubic(raw)
 
-          if (titleRef.current) {
-            titleRef.current.style.transform = `translate(${-p * 170}px, ${-p * 30}px) scale(${1 - p * 0.08})`
-            titleRef.current.style.opacity = `${Math.max(0, 1 - p * 1.3)}`
-          }
           if (wordmarkRef.current) {
             wordmarkRef.current.style.transform = `translateX(${p * 220}px) scale(${1 + p * 0.12})`
             wordmarkRef.current.style.opacity = `${Math.max(0, 1 - p * 1.3)}`
@@ -80,7 +96,11 @@ export function HeroSectionMobile() {
       ref={sectionRef}
       className="flex lg:hidden flex-col relative min-h-[100dvh] items-center justify-start overflow-hidden text-center"
       aria-label="Bienvenida"
-      style={{ background: 'var(--pub-bg)' }}
+      style={{
+        background: 'var(--pub-bg)',
+        // Tamaño del wordmark: ~85% del ancho, sin pasar del 11% del alto.
+        ['--wm' as string]: 'min(16.5vw, 11dvh)',
+      } as React.CSSProperties}
     >
       {/* Fondo animado en WebGL — humo dorado sutil reactivo al mouse */}
       <ShaderBackground />
@@ -105,54 +125,40 @@ export function HeroSectionMobile() {
         style={{ background: 'linear-gradient(to top, var(--pub-bg) 0%, transparent 100%)' }}
       />
 
-      <div className="relative z-10 mx-auto max-w-5xl px-4 pt-28 w-full flex-1 flex flex-col items-center">
-        {/* Nombre de marca + subtítulo */}
-        <div ref={titleRef} className="flex flex-col items-center will-change-transform">
-          <h1
-            className="font-display text-5xl font-semibold leading-[1.05]"
-            style={{ color: 'var(--pub-gold-strong)' }}
-          >
-            BARBERÍA
-          </h1>
-
-          <div className="mt-3 flex items-center justify-center gap-2">
-            <span aria-hidden="true" className="h-px w-4 pub-barberpole shrink-0" />
-            <p
-              className="text-[0.55rem] font-semibold uppercase tracking-[0.12em] whitespace-nowrap"
-              style={{ color: 'var(--pub-text-muted)' }}
-            >
-              El arte de la peluquería clásica
-            </p>
-            <span aria-hidden="true" className="h-px w-4 pub-barberpole shrink-0" />
-          </div>
-        </div>
-
-        {/* Bloque gráfico: wordmark gigante + retrato superpuesto */}
-        <div className="relative w-full mt-10 flex flex-col items-center">
-          <div
-            className="flex w-screen justify-center overflow-hidden px-1"
-            style={{ marginLeft: 'calc(50% - 50vw)' }}
-          >
-            <p
+      <div
+        className="relative z-10 mx-auto max-w-5xl px-4 w-full flex-1 flex flex-col items-center"
+        // 5rem = barra de navegación fija; el resto deja libre el acento de la Í.
+        style={{ paddingTop: 'calc(5rem + var(--wm) * 0.18)' }}
+      >
+        {/* Bloque gráfico: wordmark gigante (<h1>) + retrato superpuesto */}
+        <div className="relative w-full flex flex-col items-center">
+          <div className="flex w-full justify-center overflow-visible">
+            <h1
               ref={wordmarkRef}
-              aria-hidden="true"
-              className="font-display select-none leading-[0.82] tracking-tight text-center text-[clamp(2.6rem,14.5vw,7rem)] will-change-transform"
+              className="font-display select-none leading-[0.82] tracking-tight text-center will-change-transform"
               style={{
+                fontSize: 'var(--wm)',
                 color: 'var(--pub-gold-strong)',
                 fontWeight: 700,
                 opacity: 0.92,
                 whiteSpace: 'nowrap',
               }}
             >
-              PELUQUERÍA
-            </p>
+              BARBERÍA
+            </h1>
           </div>
 
           {/* Retrato del barbero, superpuesto sobre el wordmark */}
           <div
             ref={photoRef}
-            className="relative mx-auto -mt-[9vw] w-[74%] max-w-[300px] shrink-0 will-change-transform"
-            style={{ aspectRatio: '3 / 4.3' }}
+            className="relative mx-auto shrink-0 will-change-transform"
+            style={{
+              aspectRatio: '3 / 4.3',
+              // Alto = lo que sobra de pantalla tras navbar, wordmark, frase y botón
+              // (máx. 430px => ancho máx. 300px).
+              height: 'clamp(240px, min(calc(100dvh - 250px - var(--wm) * 0.8), 430px), 430px)',
+              marginTop: 'calc(var(--wm) * -0.2)',
+            }}
           >
             {/* QA (jul 2026): resplandor de estudio detrás del retrato —
                 le da profundidad y un acabado "poster" en vez del recorte
@@ -219,22 +225,46 @@ export function HeroSectionMobile() {
         </div>
       </div>
 
-      {/* Botón de reserva — anclado al pie de la sección, sin espacio sobrante debajo */}
+      {/* Frase + botón de reserva — anclados al pie, siempre visibles */}
       <div
         ref={buttonRef}
-        className="relative z-10 mt-auto mb-8 flex justify-center w-full will-change-transform"
+        className="relative z-10 mt-auto pb-8 flex flex-col items-center w-full px-4 will-change-transform"
       >
-        <Link
-          href={ROUTES.reservar}
-          className="inline-flex items-center justify-center gap-2 px-8 py-4 rounded-full text-sm font-semibold uppercase tracking-[0.12em] shadow-lg transition-opacity hover:opacity-90"
-          style={{
-            background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)',
-            color: 'var(--pub-on-gold)',
-            boxShadow: '0 10px 30px rgba(233,193,118,0.35)',
-          }}
-        >
-          Reservar experiencia
-        </Link>
+        {/* Frase: borra este bloque si prefieres no mostrarla */}
+        <div className="flex items-center justify-center gap-2">
+          <span aria-hidden="true" className="h-px w-5 pub-barberpole shrink-0" />
+          <p
+            className="text-[0.65rem] font-semibold uppercase tracking-[0.18em] whitespace-nowrap"
+            style={{ color: 'var(--pub-text-muted)' }}
+          >
+            El arte de la peluquería clásica
+          </p>
+          <span aria-hidden="true" className="h-px w-5 pub-barberpole shrink-0" />
+        </div>
+
+            {/* Botón principal de reserva: más grande, con icono de calendario,
+                flecha que invita a avanzar y un halo dorado que pulsa suave
+                (solo si el usuario no pidió reducir animaciones). */}
+            <div className="relative mt-4 w-[min(100%,21rem)]">
+              <span
+                aria-hidden="true"
+                className="absolute -inset-1.5 rounded-full opacity-60 blur-xl motion-safe:animate-pulse"
+                style={{ background: 'linear-gradient(135deg, var(--pub-gold) 0%, var(--pub-gold-strong) 100%)' }}
+              />
+              <Link
+                href={ROUTES.reservar}
+                className="group relative inline-flex items-center justify-center gap-3 rounded-full font-bold uppercase transition-transform duration-200 hover:scale-[1.04] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--pub-gold-strong)]/50 w-full px-8 py-4 text-base tracking-[0.1em]"
+                style={{
+                  background: 'linear-gradient(135deg, var(--pub-gold-strong) 0%, var(--pub-gold) 100%)',
+                  color: 'var(--pub-on-gold)',
+                  boxShadow: '0 12px 36px rgba(233,193,118,0.45), inset 0 1px 0 rgba(255,255,255,0.35)',
+                }}
+              >
+                {IconCalendario}
+                Reservar mi cita
+                {IconFlecha}
+              </Link>
+            </div>
       </div>
     </section>
   )

@@ -9,6 +9,11 @@ import Link from 'next/link'
 import { getDashboardStats } from '@/services/dashboard'
 import { StatCard } from '@/components/admin/StatCard'
 import { CitasHoyWidget } from '@/components/admin/CitasHoyWidget'
+import { DashboardRealtime } from '@/components/admin/DashboardRealtime'
+import { hoyISO, hoyLegible, sumarDias } from '@/lib/date-utils'
+
+// Datos siempre frescos: el dashboard depende de la sesión y de la hora.
+export const dynamic = 'force-dynamic'
 
 function formatCOP(value: number): string {
   return new Intl.NumberFormat('es-CO', {
@@ -20,6 +25,21 @@ function formatCOP(value: number): string {
 
 function formatHora(h: string) {
   return h.slice(0, 5)
+}
+
+// "Hoy", "Mañana" o "domingo 29 de noviembre" para una fecha YYYY-MM-DD.
+// Se formatea en UTC a mediodía para que la zona horaria del servidor
+// no corra el día.
+function formatFechaCita(fecha: string): string {
+  const hoy = hoyISO()
+  if (fecha === hoy) return 'Hoy'
+  if (fecha === sumarDias(hoy, 1)) return 'Mañana'
+  return new Date(`${fecha}T12:00:00Z`).toLocaleDateString('es-CO', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
 }
 
 // ── Iconos SVG inline ─────────────────────────────────────────
@@ -69,6 +89,9 @@ export default async function AdminPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-8">
+      {/* Refresca el dashboard solo cuando entra/cambia una cita */}
+      <DashboardRealtime />
+
       {/* Encabezado */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
@@ -128,12 +151,15 @@ export default async function AdminPage() {
         <div className="bg-card rounded-xl border border-border p-5">
           <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-4 flex items-center gap-2">
             <span className="text-primary">{IconClock}</span>
-            Proxima cita
+            Próxima cita
           </h2>
           {stats.proxima_cita ? (
             <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-primary">
+                {formatFechaCita(stats.proxima_cita.fecha)}
+              </p>
               <p className="text-xl font-semibold text-foreground">
-                {formatHora(stats.proxima_cita.hora_inicio)}
+                {formatHora(stats.proxima_cita.hora_inicio)} – {formatHora(stats.proxima_cita.hora_fin)}
               </p>
               <p className="text-sm font-medium text-foreground">
                 {stats.proxima_cita.cliente_nombre}
@@ -146,7 +172,7 @@ export default async function AdminPage() {
               </p>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No hay mas citas hoy.</p>
+            <p className="text-sm text-muted-foreground">No hay citas próximas.</p>
           )}
         </div>
 
@@ -207,12 +233,39 @@ export default async function AdminPage() {
       {/* ── Citas del dia ─────────────────────────────────────── */}
       <section className="bg-card rounded-xl border border-border p-5">
         <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-4">
-          Citas de hoy — {new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}
+          Citas de hoy — {hoyLegible({ year: undefined })}
         </h2>
         <Suspense fallback={<p className="text-sm text-muted-foreground py-4 text-center">Cargando citas...</p>}>
           <CitasHoyWidget citas={stats.citas_hoy} />
         </Suspense>
       </section>
+
+      {/* ── Próximas citas (después de la próxima) ────────────── */}
+      {stats.proximas_citas.length > 1 && (
+        <section className="bg-card rounded-xl border border-border p-5">
+          <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-4">
+            Más citas próximas
+          </h2>
+          <ul className="divide-y divide-border">
+            {stats.proximas_citas.slice(1).map((cita) => (
+              <li key={cita.id} className="py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+                <span className="text-sm text-muted-foreground sm:w-48 shrink-0 capitalize">
+                  {formatFechaCita(cita.fecha)} · {formatHora(cita.hora_inicio)}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{cita.cliente_nombre}</p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {cita.servicios_nombres.join(', ') || 'Sin servicios'}
+                  </p>
+                </div>
+                <span className="text-sm text-accent font-medium shrink-0">
+                  {formatCOP(cita.precio_total)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }

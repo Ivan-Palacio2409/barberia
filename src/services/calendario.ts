@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import type { CitaCalendario, NuevaCitaManualInput, EstadoCita } from '@/types'
+import { aArray, primero } from '@/lib/supabase/relaciones'
 
 // ============================================================
 // src/services/calendario.ts — Fase 18
@@ -28,14 +29,17 @@ interface RawCitaRow {
   estado: EstadoCita
   precio_total: number | string | null
   notas: string | null
-  clientes: { id: string; nombre: string; telefono: string }[]
-  cita_servicios: {
-    servicios: { id: string; nombre: string; duracion_minutos: number; precio: number }[]
-  }[]
+  // Supabase devuelve objeto (muchos-a-uno) o arreglo según la FK:
+  // se normaliza con primero()/aArray() — ver lib/supabase/relaciones.ts
+  clientes: RawCliente | RawCliente[] | null
+  cita_servicios: { servicios: RawServicio | RawServicio[] | null }[] | null
 }
 
+interface RawCliente { id: string; nombre: string; telefono: string }
+interface RawServicio { id: string; nombre: string; duracion_minutos: number; precio: number }
+
 function mapCita(c: RawCitaRow): CitaCalendario {
-  const cliente = c.clientes?.[0]
+  const cliente = primero(c.clientes)
   return {
     id: c.id,
     fecha: c.fecha,
@@ -49,15 +53,14 @@ function mapCita(c: RawCitaRow): CitaCalendario {
       nombre: cliente?.nombre ?? 'Sin nombre',
       telefono: cliente?.telefono ?? '',
     },
-    servicios: (c.cita_servicios ?? []).map((cs) => {
-      const s = cs.servicios?.[0]
-      return {
-        id: s?.id ?? '',
-        nombre: s?.nombre ?? '',
-        duracion_minutos: s?.duracion_minutos ?? 0,
-        precio: Number(s?.precio ?? 0),
-      }
-    }),
+    servicios: aArray(c.cita_servicios).flatMap((cs) =>
+      aArray(cs.servicios).map((s) => ({
+        id: s.id,
+        nombre: s.nombre,
+        duracion_minutos: s.duracion_minutos ?? 0,
+        precio: Number(s.precio ?? 0),
+      }))
+    ),
   }
 }
 

@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { hoyDate } from '@/lib/date-utils'
 import { logger } from '@/lib/logger'
+import { aArray, primero } from '@/lib/supabase/relaciones'
 
 // ============================================================
 // src/services/reportes.ts — Rehecho (sin pagos/Wompi)
@@ -238,12 +239,13 @@ export async function getReporteResumen(): Promise<ReporteResumen> {
   }
 
   const servicioMap: Record<string, { cantidad: number; ingresos: number }> = {}
-  ;(topRaw ?? []).forEach((r: { servicios: { nombre: string; precio: number }[] }) => {
-    const nombre = r.servicios?.[0]?.nombre
+  ;(topRaw ?? []).forEach((r: { servicios: { nombre: string; precio: number } | { nombre: string; precio: number }[] | null }) => {
+    const servicio = primero(r.servicios)
+    const nombre = servicio?.nombre
     if (!nombre) return
     if (!servicioMap[nombre]) servicioMap[nombre] = { cantidad: 0, ingresos: 0 }
     servicioMap[nombre].cantidad++
-    servicioMap[nombre].ingresos += Number(r.servicios?.[0]?.precio ?? 0)
+    servicioMap[nombre].ingresos += Number(servicio?.precio ?? 0)
   })
 
   const top_servicios = Object.entries(servicioMap)
@@ -334,8 +336,8 @@ async function getReporteConFiltrosInterno(
     hora_inicio: string
     estado: string
     precio_total: number | string | null
-    cliente: { nombre: string }[]
-    cita_servicios: { servicios: { nombre: string }[] }[]
+    cliente: { nombre: string } | { nombre: string }[] | null
+    cita_servicios: { servicios: { nombre: string } | { nombre: string }[] | null }[] | null
   }
 
   const rows = (citasRaw ?? []) as unknown as RawRow[]
@@ -386,12 +388,13 @@ async function getReporteConFiltrosInterno(
   }
 
   const servicioMap: Record<string, { cantidad: number; ingresos: number }> = {}
-  ;(topRaw ?? []).forEach((r: { servicios: { nombre: string; precio: number }[] }) => {
-    const nombre = r.servicios?.[0]?.nombre
+  ;(topRaw ?? []).forEach((r: { servicios: { nombre: string; precio: number } | { nombre: string; precio: number }[] | null }) => {
+    const servicio = primero(r.servicios)
+    const nombre = servicio?.nombre
     if (!nombre) return
     if (!servicioMap[nombre]) servicioMap[nombre] = { cantidad: 0, ingresos: 0 }
     servicioMap[nombre].cantidad++
-    servicioMap[nombre].ingresos += Number(r.servicios?.[0]?.precio ?? 0)
+    servicioMap[nombre].ingresos += Number(servicio?.precio ?? 0)
   })
 
   const top_servicios = Object.entries(servicioMap)
@@ -402,8 +405,8 @@ async function getReporteConFiltrosInterno(
   const citas_detalle = rows.map((r) => ({
     fecha: r.fecha,
     hora: r.hora_inicio?.slice(0, 5) ?? '',
-    cliente: r.cliente?.[0]?.nombre ?? '-',
-    servicios: (r.cita_servicios ?? []).flatMap((cs) => cs.servicios?.map((s) => s.nombre) ?? []).join(', '),
+    cliente: primero(r.cliente)?.nombre ?? '-',
+    servicios: aArray(r.cita_servicios).flatMap((cs) => aArray(cs.servicios).map((sv) => sv.nombre)).join(', '),
     estado: ESTADO_LABELS[r.estado] ?? r.estado,
     monto: Number(r.precio_total ?? 0),
   }))
@@ -462,22 +465,29 @@ async function getReportePorServicioInterno(
 
   const mapa: Record<string, ServicioRendimiento> = {}
 
+  interface RawServ {
+    id: string
+    nombre: string
+    precio: number
+    categorias_servicio: { nombre: string } | { nombre: string }[] | null
+  }
+
   interface RawServicioRow {
-    servicios: { id: string; nombre: string; precio: number; categorias_servicio: { nombre: string }[] }[]
-    citas: { fecha: string; estado: string }[]
+    servicios: RawServ | RawServ[] | null
+    citas: { fecha: string; estado: string } | { fecha: string; estado: string }[] | null
   }
 
   ;(data ?? []).forEach((r: RawServicioRow) => {
-    const s = r.servicios?.[0]
+    const s = primero(r.servicios)
     if (!s) return
-    const cita = r.citas?.[0]
+    const cita = primero(r.citas)
     if (!cita) return
 
     if (!mapa[s.id]) {
       mapa[s.id] = {
         servicio_id: s.id,
         servicio_nombre: s.nombre,
-        categoria_nombre: s.categorias_servicio?.[0]?.nombre ?? '-',
+        categoria_nombre: primero(s.categorias_servicio)?.nombre ?? '-',
         total_citas: 0,
         citas_completadas: 0,
         ingresos_generados: 0,
