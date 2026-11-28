@@ -35,25 +35,31 @@ import { createServiceRoleClient } from '@/lib/supabase/service-role'
 type AdminGuardOk = { ok: true }
 type AdminGuardFail = { ok: false; response: NextResponse }
 
-function noAutenticado(): AdminGuardFail {
+function noAutenticado(motivo: string): AdminGuardFail {
   return {
     ok: false,
-    response: NextResponse.json({ error: 'No autenticado' }, { status: 401 }),
+    // `motivo` solo sirve para diagnosticar (se ve en la pestaña Network y
+    // en la consola); no expone datos sensibles.
+    response: NextResponse.json({ error: 'No autenticado', motivo }, { status: 401 }),
   }
 }
 
 /** Valida un access token contra Supabase Auth y devuelve el id del usuario. */
-async function usuarioDesdeToken(token: string): Promise<string | null> {
+async function usuarioDesdeToken(
+  token: string
+): Promise<{ id: string | null; motivo: string }> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  if (!url || !anonKey) return null
+  if (!url || !anonKey) return { id: null, motivo: 'faltan variables NEXT_PUBLIC_SUPABASE_* en el servidor' }
 
   const supabase = createSupabaseClient(url, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   const { data, error } = await supabase.auth.getUser(token)
-  if (error || !data.user) return null
-  return data.user.id
+  if (error || !data.user) {
+    return { id: null, motivo: `token rechazado por Supabase: ${error?.message ?? 'sin usuario'}` }
+  }
+  return { id: data.user.id, motivo: '' }
 }
 
 /** Lee el rol del usuario; con service role (ignora RLS) y, si falta, con la sesión. */
@@ -80,6 +86,7 @@ async function rolDeUsuario(userId: string): Promise<string | null> {
 
 export async function requireAdmin(): Promise<AdminGuardOk | AdminGuardFail> {
   let userId: string | null = null
+  let motivo = 'el navegador no envió token y no hay sesión en las cookies'
 
   // 1. Token enviado por el navegador
   const cabeceras = await headers()
@@ -89,7 +96,9 @@ export async function requireAdmin(): Promise<AdminGuardOk | AdminGuardFail> {
     : ''
 
   if (token) {
-    userId = await usuarioDesdeToken(token)
+    const r = await usuarioDesdeToken(token)
+    userId = r.id
+    if (!userId) motivo = r.motivo
   }
 
   // 2. Cookies de la petición (fallback)
@@ -97,11 +106,13 @@ export async function requireAdmin(): Promise<AdminGuardOk | AdminGuardFail> {
     const supabase = await createClient()
     const {
       data: { user },
+      error,
     } = await supabase.auth.getUser()
     userId = user?.id ?? null
+    if (!userId && !token) motivo = `cookies sin sesión válida: ${error?.message ?? 'sin usuario'}`
   }
 
-  if (!userId) return noAutenticado()
+  if (!userId) return noAutenticado(motivo)
 
   const rol = await rolDeUsuario(userId)
 

@@ -88,7 +88,7 @@ async function llamarApiAdmin<T>(
     return null
   }
 
-  let json: { data?: T; error?: string; ok?: boolean } | null = null
+  let json: { data?: T; error?: string; ok?: boolean; motivo?: string } | null = null
   try {
     json = await res.json()
   } catch {
@@ -96,6 +96,19 @@ async function llamarApiAdmin<T>(
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      logger.error(`401 en ${method} ${url} — motivo:`, json?.motivo ?? '(sin motivo)')
+      // La sesión ya no sirve (token revocado/vencido y no se pudo renovar).
+      // Se cierra y se manda al login del admin para crear una sesión nueva,
+      // en vez de dejar la pantalla fallando en silencio.
+      if (typeof window !== 'undefined') {
+        void createClient()
+          .auth.signOut()
+          .finally(() => {
+            window.location.href = '/admin/login'
+          })
+      }
+    }
     ultimoErrorApiAdmin =
       res.status === 401
         ? 'tu sesión expiró, vuelve a iniciar sesión'
