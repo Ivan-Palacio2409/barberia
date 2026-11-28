@@ -1,274 +1,116 @@
-// src/services/horarios.ts
-import { createClient } from '@/lib/supabase/client'
-import type { DiaBloqueado, HorarioEspecial, HorarioTrabajo } from '@/types'
-import { logger } from '@/lib/logger'
-
 // ============================================================
-// SERVICIO: horarios_trabajo, dias_bloqueados y horarios_especiales
+// lib/supabase/admin-guard.ts
 //
-// Las LECTURAS siguen yendo directo desde el navegador (son
-// públicas, cualquiera puede verlas — nunca dieron problema).
+// Verificación de admin para Route Handlers (API routes).
 //
-// Las ESCRITURAS (crear/actualizar/eliminar) pasan por rutas de
-// API en /api/admin/*, que corren en el servidor y validan la
-// sesión leyendo las cookies de la petición HTTP directamente
-// (igual que middleware.ts). Antes se escribía directo desde el
-// navegador con el cliente de Supabase, y esas escrituras venían
-// fallando de forma intermitente con 401 / "row-level security
-// policy" — el problema nunca se aisló con certeza (se
-// investigaron Service Worker, cookies sobre IP de LAN,
-// expiración de token) pero siempre apuntaba a algo del lado de
-// la sesión del navegador. Moviendo la escritura al servidor se
-// evita depender de eso.
+// Esta función SOLO verifica identidad/rol. No la uses para hacer
+// la escritura en la base de datos — para eso, cada ruta crea su
+// propio cliente con createServiceRoleClient() (service-role.ts),
+// que ignora RLS.
+//
+// Cómo se identifica al usuario (en este orden):
+//
+//  1. Header `Authorization: Bearer <access_token>`. Lo manda el
+//     navegador (ver llamarApiAdmin en services/horarios.ts) con el
+//     token de SU sesión actual, que el cliente de Supabase del
+//     navegador mantiene renovado. El token se valida contra el
+//     servidor de Auth de Supabase (getUser(token)), no solo se lee.
+//     Esto evita depender de que las cookies de la petición estén
+//     sincronizadas justo cuando el token vence — la causa de los
+//     401 "No autenticado" al guardar horarios.
+//
+//  2. Si no viene el header, se usan las cookies de la petición
+//     (comportamiento anterior).
+//
+// El ROL siempre se lee de `profiles` con el cliente de servicio,
+// así no depende de las políticas RLS de esa tabla.
 // ============================================================
 
-// Último mensaje de error devuelto por /api/admin/* (para mostrarlo en
-// pantalla en vez de un genérico "No se pudo guardar").
-let ultimoErrorApiAdmin: string | null = null
-export function obtenerUltimoErrorApiAdmin(): string | null {
-  return ultimoErrorApiAdmin
-}
+import { headers } from 'next/headers'
+import { NextResponse } from 'next/server'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
-/** Token de acceso de la sesión actual del navegador (el cliente lo renueva solo). */
-async function obtenerTokenAcceso(forzarRenovar = false): Promise<string | null> {
-  try {
-    const supabase = createClient()
-    if (forzarRenovar) {
-      const { data } = await supabase.auth.refreshSession()
-      return data.session?.access_token ?? null
-    }
-    const { data } = await supabase.auth.getSession()
-    return data.session?.access_token ?? null
-  } catch {
-    return null
+type AdminGuardOk = { ok: true }
+type AdminGuardFail = { ok: false; response: NextResponse }
+
+function noAutenticado(): AdminGuardFail {
+  return {
+    ok: false,
+    response: NextResponse.json({ error: 'No autenticado' }, { status: 401 }),
   }
 }
 
-async function enviarPeticionAdmin(
-  url: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
-  body: unknown,
-  token: string | null
-): Promise<Response> {
-  const headers: Record<string, string> = {}
-  if (body) headers['Content-Type'] = 'application/json'
-  // El servidor valida este token contra Supabase Auth (ver admin-guard.ts).
-  if (token) headers['Authorization'] = `Bearer ${token}`
+/** Valida un access token contra Supabase Auth y devuelve el id del usuario. */
+async function usuarioDesdeToken(token: string): Promise<string | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !anonKey) return null
 
-  return fetch(url, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-    credentials: 'same-origin',
+  const supabase = createSupabaseClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   })
+  const { data, error } = await supabase.auth.getUser(token)
+  if (error || !data.user) return null
+  return data.user.id
 }
 
-async function llamarApiAdmin<T>(
-  url: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
-  body?: unknown
-): Promise<T | null> {
-  ultimoErrorApiAdmin = null
-  let res: Response
+/** Lee el rol del usuario; con service role (ignora RLS) y, si falta, con la sesión. */
+async function rolDeUsuario(userId: string): Promise<string | null> {
   try {
-    res = await enviarPeticionAdmin(url, method, body, await obtenerTokenAcceso())
+    const service = createServiceRoleClient()
+    const { data } = await service
+      .from('profiles')
+      .select('rol')
+      .eq('id', userId)
+      .maybeSingle()
+    return (data?.rol as string | undefined) ?? null
+  } catch {
+    // Sin SUPABASE_SERVICE_ROLE_KEY: se intenta con la sesión por cookies.
+    const supabase = await createClient()
+    const { data } = await supabase
+      .from('profiles')
+      .select('rol')
+      .eq('id', userId)
+      .maybeSingle()
+    return (data?.rol as string | undefined) ?? null
+  }
+}
 
-    // Si el servidor dice 401 (token vencido justo en ese momento), se
-    // renueva la sesión una vez y se reintenta automáticamente, en vez de
-    // mostrarle "No autenticado" a la administradora.
-    if (res.status === 401) {
-      const tokenNuevo = await obtenerTokenAcceso(true)
-      if (tokenNuevo) {
-        res = await enviarPeticionAdmin(url, method, body, tokenNuevo)
-      }
+export async function requireAdmin(): Promise<AdminGuardOk | AdminGuardFail> {
+  let userId: string | null = null
+
+  // 1. Token enviado por el navegador
+  const cabeceras = await headers()
+  const authHeader = cabeceras.get('authorization') ?? ''
+  const token = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : ''
+
+  if (token) {
+    userId = await usuarioDesdeToken(token)
+  }
+
+  // 2. Cookies de la petición (fallback)
+  if (!userId) {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    userId = user?.id ?? null
+  }
+
+  if (!userId) return noAutenticado()
+
+  const rol = await rolDeUsuario(userId)
+
+  if (rol !== 'administrador') {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'Acceso denegado' }, { status: 403 }),
     }
-  } catch {
-    ultimoErrorApiAdmin = 'sin conexión con el servidor'
-    logger.error(`Error de red en ${method} ${url}`)
-    return null
   }
 
-  let json: { data?: T; error?: string; ok?: boolean } | null = null
-  try {
-    json = await res.json()
-  } catch {
-    // respuesta sin body (no debería pasar, pero no truena por esto)
-  }
-
-  if (!res.ok) {
-    ultimoErrorApiAdmin =
-      res.status === 401
-        ? 'tu sesión expiró, vuelve a iniciar sesión'
-        : (json?.error ?? `HTTP ${res.status}`)
-    logger.error(`Error en ${method} ${url}:`, ultimoErrorApiAdmin)
-    return null
-  }
-
-  return (json?.data ?? (json as unknown as T)) ?? null
-}
-
-/** Para otros componentes del admin que llaman a /api/admin/* (ej. eliminar reseña). */
-export async function llamarApiAdminGenerica<T>(
-  url: string,
-  method: 'POST' | 'PATCH' | 'DELETE',
-  body?: unknown
-): Promise<T | null> {
-  return llamarApiAdmin<T>(url, method, body)
-}
-
-export async function getHorariosTrabajo(soloActivos = true): Promise<HorarioTrabajo[]> {
-  const supabase = createClient()
-
-  let query = supabase
-    .from('horarios_trabajo')
-    .select('*')
-    .order('dia_semana', { ascending: true })
-    .order('bloque', { ascending: true })
-
-  if (soloActivos) {
-    query = query.eq('activo', true)
-  }
-
-  const { data, error } = await query
-
-  if (error) {
-    logger.error('Error al obtener los horarios de trabajo:', error.message)
-    return []
-  }
-
-  return data as HorarioTrabajo[]
-}
-
-export async function getBloquesPorDia(diaSemana: number): Promise<HorarioTrabajo[]> {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('horarios_trabajo')
-    .select('*')
-    .eq('dia_semana', diaSemana)
-    .eq('activo', true)
-    .order('bloque', { ascending: true })
-
-  if (error) {
-    logger.error('Error al obtener los bloques del día:', error.message)
-    return []
-  }
-
-  return data as HorarioTrabajo[]
-}
-
-export async function actualizarHorario(
-  id: string,
-  data: Partial<Pick<HorarioTrabajo, 'hora_inicio' | 'hora_fin' | 'activo'>>
-): Promise<HorarioTrabajo | null> {
-  return llamarApiAdmin<HorarioTrabajo>(`/api/admin/horarios-trabajo/${id}`, 'PATCH', data)
-}
-
-/**
- * Crea (o reactiva) el bloque de mañana o tarde para un día
- * específico. Se usa cuando el admin activa un bloque que todavía
- * no existía en la base de datos (ej. agregar jornada de tarde a
- * un día que solo tenía mañana).
- */
-export async function crearBloqueHorario(payload: {
-  dia_semana: number
-  bloque: 'manana' | 'tarde'
-  hora_inicio: string
-  hora_fin: string
-}): Promise<HorarioTrabajo | null> {
-  return llamarApiAdmin<HorarioTrabajo>('/api/admin/horarios-trabajo', 'POST', payload)
-}
-
-export async function eliminarBloqueHorario(id: string): Promise<boolean> {
-  const res = await llamarApiAdmin<{ ok: boolean }>(
-    `/api/admin/horarios-trabajo/${id}`,
-    'DELETE'
-  )
-  return res !== null
-}
-
-// ── Días bloqueados ───────────────────────────────────────────
-
-export async function getDiasBloqueados(): Promise<DiaBloqueado[]> {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('dias_bloqueados')
-    .select('*')
-    .order('fecha', { ascending: true })
-
-  if (error) {
-    logger.error('Error al obtener los días bloqueados:', error.message)
-    return []
-  }
-
-  return data as DiaBloqueado[]
-}
-
-export async function esFechaBloqueada(fecha: string): Promise<boolean> {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('dias_bloqueados')
-    .select('id')
-    .eq('fecha', fecha)
-    .maybeSingle()
-
-  if (error) {
-    logger.error('Error al verificar si la fecha está bloqueada:', error.message)
-    return false
-  }
-
-  return data !== null
-}
-
-export async function bloquearFecha(
-  fecha: string,
-  motivo?: string
-): Promise<DiaBloqueado | null> {
-  return llamarApiAdmin<DiaBloqueado>('/api/admin/dias-bloqueados', 'POST', { fecha, motivo })
-}
-
-export async function desbloquearFecha(id: string): Promise<boolean> {
-  const res = await llamarApiAdmin<{ ok: boolean }>(`/api/admin/dias-bloqueados/${id}`, 'DELETE')
-  return res !== null
-}
-
-// ── Horarios especiales ───────────────────────────────────────
-
-export async function getHorariosEspeciales(): Promise<HorarioEspecial[]> {
-  const supabase = createClient()
-
-  const { data, error } = await supabase
-    .from('horarios_especiales')
-    .select('*')
-    .order('fecha', { ascending: true })
-
-  if (error) {
-    logger.error('Error al obtener horarios especiales:', error.message)
-    return []
-  }
-
-  return data as HorarioEspecial[]
-}
-
-export async function crearHorarioEspecial(
-  payload: Pick<HorarioEspecial, 'fecha' | 'hora_inicio' | 'hora_fin' | 'motivo'>
-): Promise<HorarioEspecial | null> {
-  return llamarApiAdmin<HorarioEspecial>('/api/admin/horarios-especiales', 'POST', payload)
-}
-
-export async function actualizarHorarioEspecial(
-  id: string,
-  payload: Partial<Pick<HorarioEspecial, 'hora_inicio' | 'hora_fin' | 'motivo'>>
-): Promise<HorarioEspecial | null> {
-  return llamarApiAdmin<HorarioEspecial>(`/api/admin/horarios-especiales/${id}`, 'PATCH', payload)
-}
-
-export async function eliminarHorarioEspecial(id: string): Promise<boolean> {
-  const res = await llamarApiAdmin<{ ok: boolean }>(
-    `/api/admin/horarios-especiales/${id}`,
-    'DELETE'
-  )
-  return res !== null
+  return { ok: true }
 }

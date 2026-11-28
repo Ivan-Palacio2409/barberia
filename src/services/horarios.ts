@@ -29,6 +29,40 @@ export function obtenerUltimoErrorApiAdmin(): string | null {
   return ultimoErrorApiAdmin
 }
 
+/** Token de acceso de la sesión actual del navegador (el cliente lo renueva solo). */
+async function obtenerTokenAcceso(forzarRenovar = false): Promise<string | null> {
+  try {
+    const supabase = createClient()
+    if (forzarRenovar) {
+      const { data } = await supabase.auth.refreshSession()
+      return data.session?.access_token ?? null
+    }
+    const { data } = await supabase.auth.getSession()
+    return data.session?.access_token ?? null
+  } catch {
+    return null
+  }
+}
+
+async function enviarPeticionAdmin(
+  url: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body: unknown,
+  token: string | null
+): Promise<Response> {
+  const headers: Record<string, string> = {}
+  if (body) headers['Content-Type'] = 'application/json'
+  // El servidor valida este token contra Supabase Auth (ver admin-guard.ts).
+  if (token) headers['Authorization'] = `Bearer ${token}`
+
+  return fetch(url, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+    credentials: 'same-origin',
+  })
+}
+
 async function llamarApiAdmin<T>(
   url: string,
   method: 'POST' | 'PATCH' | 'DELETE',
@@ -37,11 +71,17 @@ async function llamarApiAdmin<T>(
   ultimoErrorApiAdmin = null
   let res: Response
   try {
-    res = await fetch(url, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    })
+    res = await enviarPeticionAdmin(url, method, body, await obtenerTokenAcceso())
+
+    // Si el servidor dice 401 (token vencido justo en ese momento), se
+    // renueva la sesión una vez y se reintenta automáticamente, en vez de
+    // mostrarle "No autenticado" a la administradora.
+    if (res.status === 401) {
+      const tokenNuevo = await obtenerTokenAcceso(true)
+      if (tokenNuevo) {
+        res = await enviarPeticionAdmin(url, method, body, tokenNuevo)
+      }
+    }
   } catch {
     ultimoErrorApiAdmin = 'sin conexión con el servidor'
     logger.error(`Error de red en ${method} ${url}`)
@@ -56,12 +96,24 @@ async function llamarApiAdmin<T>(
   }
 
   if (!res.ok) {
-    ultimoErrorApiAdmin = json?.error ?? `HTTP ${res.status}`
+    ultimoErrorApiAdmin =
+      res.status === 401
+        ? 'tu sesión expiró, vuelve a iniciar sesión'
+        : (json?.error ?? `HTTP ${res.status}`)
     logger.error(`Error en ${method} ${url}:`, ultimoErrorApiAdmin)
     return null
   }
 
   return (json?.data ?? (json as unknown as T)) ?? null
+}
+
+/** Para otros componentes del admin que llaman a /api/admin/* (ej. eliminar reseña). */
+export async function llamarApiAdminGenerica<T>(
+  url: string,
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body?: unknown
+): Promise<T | null> {
+  return llamarApiAdmin<T>(url, method, body)
 }
 
 export async function getHorariosTrabajo(soloActivos = true): Promise<HorarioTrabajo[]> {
