@@ -1,3 +1,4 @@
+// src/app/api/disponibilidad/route.ts
 // ============================================================
 // src/app/api/disponibilidad/route.ts — Fase 30 (corregido)
 // Ruta publica protegida con rate limiting.
@@ -38,7 +39,8 @@ export async function GET(req: NextRequest) {
         'X-RateLimit-Remaining': String(remaining),
       },
     })
-  } catch {
-    return NextResponse.json([], { status: 500 })
+  } catch (e) {
+    console.error('[api/disponibilidad] Error consultando disponibilidad:', e)
+    return NextResponse.json({ error: 'Error consultando disponibilidad' }, { status: 500 })
   }
 }

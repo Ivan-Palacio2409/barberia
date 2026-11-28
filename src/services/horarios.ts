@@ -1,3 +1,4 @@
+// src/services/horarios.ts
 import { createClient } from '@/lib/supabase/client'
 import type { DiaBloqueado, HorarioEspecial, HorarioTrabajo } from '@/types'
 import { logger } from '@/lib/logger'
@@ -21,16 +22,31 @@ import { logger } from '@/lib/logger'
 // evita depender de eso.
 // ============================================================
 
+// Último mensaje de error devuelto por /api/admin/* (para mostrarlo en
+// pantalla en vez de un genérico "No se pudo guardar").
+let ultimoErrorApiAdmin: string | null = null
+export function obtenerUltimoErrorApiAdmin(): string | null {
+  return ultimoErrorApiAdmin
+}
+
 async function llamarApiAdmin<T>(
   url: string,
   method: 'POST' | 'PATCH' | 'DELETE',
   body?: unknown
 ): Promise<T | null> {
-  const res = await fetch(url, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  })
+  ultimoErrorApiAdmin = null
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    ultimoErrorApiAdmin = 'sin conexión con el servidor'
+    logger.error(`Error de red en ${method} ${url}`)
+    return null
+  }
 
   let json: { data?: T; error?: string; ok?: boolean } | null = null
   try {
@@ -40,7 +56,8 @@ async function llamarApiAdmin<T>(
   }
 
   if (!res.ok) {
-    logger.error(`Error en ${method} ${url}:`, json?.error ?? `HTTP ${res.status}`)
+    ultimoErrorApiAdmin = json?.error ?? `HTTP ${res.status}`
+    logger.error(`Error en ${method} ${url}:`, ultimoErrorApiAdmin)
     return null
   }
 

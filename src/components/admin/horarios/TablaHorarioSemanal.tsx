@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import type { HorarioTrabajo, BloqueHorario } from '@/types'
-import { actualizarHorario, crearBloqueHorario } from '@/services/horarios'
+import { actualizarHorario, crearBloqueHorario, obtenerUltimoErrorApiAdmin } from '@/services/horarios'
 import { TimeSelect, normalizarHora } from '@/components/ui/time-select'
 
 // ============================================================
@@ -130,7 +130,7 @@ export function TablaHorarioSemanal({ horarios, onActualizado }: Props) {
       // El bloque ya existe: solo se actualiza el estado activo.
       const actualizado = await actualizarHorario(fila.id, { activo: !fila.activo })
       if (!actualizado) {
-        patchFila(dia, bloque, { guardando: false, error: 'No se pudo guardar. Intenta de nuevo.' })
+        patchFila(dia, bloque, { guardando: false, error: `No se pudo guardar${obtenerUltimoErrorApiAdmin() ? ` (${obtenerUltimoErrorApiAdmin()})` : ''}. Intenta de nuevo.` })
         return
       }
       patchFila(dia, bloque, { activo: !fila.activo, guardando: false, guardadoOk: true })
@@ -181,7 +181,7 @@ export function TablaHorarioSemanal({ horarios, onActualizado }: Props) {
       hora_fin: fin,
     })
     if (!actualizado) {
-      patchFila(dia, bloque, { guardando: false, error: 'No se pudo guardar. Intenta de nuevo.' })
+      patchFila(dia, bloque, { guardando: false, error: `No se pudo guardar${obtenerUltimoErrorApiAdmin() ? ` (${obtenerUltimoErrorApiAdmin()})` : ''}. Intenta de nuevo.` })
       return
     }
     patchFila(dia, bloque, { guardando: false, guardadoOk: true })

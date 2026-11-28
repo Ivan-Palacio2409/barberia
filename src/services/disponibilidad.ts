@@ -1,3 +1,4 @@
+// src/services/disponibilidad.ts
 import { createClient } from '@/lib/supabase/server'
 import { toMin, toTime, nombreDia, formatFechaLarga } from '@/lib/disponibilidad-utils'
 import { hoyDate, hoyISO } from '@/lib/date-utils'
@@ -92,10 +93,10 @@ export async function getFechasDisponibles(
 
   // Fetch en paralelo
   const [
-    { data: horarios },
-    { data: especiales },
-    { data: bloqueados },
-    { data: citas },
+    { data: horarios, error: errHorarios },
+    { data: especiales, error: errEspeciales },
+    { data: bloqueados, error: errBloqueados },
+    { data: citas, error: errCitas },
     { data: config },
   ] = await Promise.all([
     supabase
@@ -124,6 +125,14 @@ export async function getFechasDisponibles(
       .limit(1)
       .single(),
   ])
+
+  // Si la base falla NO se debe responder "no hay fechas": el cliente
+  // creería que no hay cupo cuando en realidad hubo un error. Se lanza
+  // para que la API responda 500 y la pantalla muestre "Reintentar".
+  const errorBase = errHorarios ?? errEspeciales ?? errBloqueados ?? errCitas
+  if (errorBase) {
+    throw new Error(`[getFechasDisponibles] ${errorBase.message}`)
+  }
 
   const tiempoDescanso: number = config?.tiempo_descanso_min ?? 15
 
@@ -226,10 +235,10 @@ export async function getSlotsDisponibles(
   const diaSemana = new Date(fecha + 'T12:00:00').getDay()
 
   const [
-    { data: horarios },
-    { data: especiales },
-    { data: bloqueados },
-    { data: citas },
+    { data: horarios, error: errHorarios },
+    { data: especiales, error: errEspeciales },
+    { data: bloqueados, error: errBloqueados },
+    { data: citas, error: errCitas },
     { data: config },
   ] = await Promise.all([
     supabase
