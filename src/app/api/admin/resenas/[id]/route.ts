@@ -1,34 +1,23 @@
 // ============================================================
 // src/app/api/admin/resenas/[id]/route.ts — Fase 22
 // Eliminar una resena (solo admin).
+// Verificación con requireAdmin (token del navegador o cookies) +
+// borrado con service role. Ver src/lib/supabase/admin-guard.ts.
 // ============================================================
 
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { requireAdmin } from '@/lib/supabase/admin-guard'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const supabase = await createClient()
-
-  // Verificar que sea admin
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    return NextResponse.json({ error: 'No autenticado' }, { status: 401 })
-  }
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('rol')
-    .eq('id', user.id)
-    .single()
-
-  if (profile?.rol !== 'administrador') {
-    return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 })
-  }
+  const guard = await requireAdmin()
+  if (!guard.ok) return guard.response
 
   const { id } = await params
+  const supabase = createServiceRoleClient()
   const { error } = await supabase.from('resenas').delete().eq('id', id)
 
   if (error) {

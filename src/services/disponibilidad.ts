@@ -1,5 +1,6 @@
 // src/services/disponibilidad.ts
 import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { toMin, toTime, nombreDia, formatFechaLarga } from '@/lib/disponibilidad-utils'
 import { hoyDate, hoyISO } from '@/lib/date-utils'
 
@@ -27,7 +28,10 @@ interface HorarioEspecial {
   fecha: string
   hora_inicio: string
   hora_fin: string
-  activo: boolean
+  // La tabla horarios_especiales NO tiene columna `activo` (ver migración
+  // 019). Se deja opcional por si en el futuro se agrega: si no existe,
+  // el horario especial se considera activo.
+  activo?: boolean
 }
 
 interface CitaOcupada {
@@ -39,6 +43,28 @@ interface CitaOcupada {
 // ============================================================
 // Helpers
 // ============================================================
+
+/**
+ * Cliente para LEER disponibilidad (corre solo en el servidor).
+ *
+ * Se prefiere el cliente de servicio (service role) porque la
+ * disponibilidad necesita ver TODAS las citas para saber qué horas
+ * ya están ocupadas, y un visitante anónimo no puede leer `citas`
+ * por RLS (solo ve las suyas). Con el cliente anónimo, las horas
+ * ya reservadas aparecían como libres, y cualquier error de una
+ * política RLS (ej. recursión en `profiles`) terminaba en un 500.
+ *
+ * Solo se devuelven fechas y horas, nunca datos de clientes. Si no
+ * está configurada SUPABASE_SERVICE_ROLE_KEY, se cae al cliente
+ * normal para no romper el flujo.
+ */
+async function crearClienteLectura() {
+  try {
+    return createServiceRoleClient()
+  } catch {
+    return await createClient()
+  }
+}
 
 /**
  * Devuelve true si existe al menos un slot libre en el rango del día
@@ -82,7 +108,7 @@ export async function getFechasDisponibles(
   duracionMinutos: number,
   diasAdelante = 60,
 ): Promise<string[]> {
-  const supabase = await createClient()
+  const supabase = await crearClienteLectura()
 
   const hoy = hoyDate()
 
@@ -105,7 +131,10 @@ export async function getFechasDisponibles(
       .eq('activo', true),
     supabase
       .from('horarios_especiales')
-      .select('fecha, hora_inicio, hora_fin, activo')
+      // select('*') a propósito: la tabla no tiene `activo`; pedirlo
+      // por nombre hacía fallar toda la consulta (500) y el cliente veía
+      // "No pudimos cargar los días disponibles".
+      .select('*')
       .gte('fecha', hoyStr)
       .lte('fecha', hastaISO),
     supabase
@@ -178,10 +207,10 @@ export async function getFechasDisponibles(
       let jornadas: Jornada[] = []
 
       if (especial) {
-        if (especial.activo) {
+        if (especial.activo !== false) {
           jornadas = [{ inicio: toMin(especial.hora_inicio), fin: toMin(especial.hora_fin) }]
         }
-        // si especial.activo = false → día cerrado
+        // si especial.activo = false (solo si la columna existe) → día cerrado
       } else {
         jornadas = horariosMap.get(diaSemana) ?? []
       }
@@ -222,7 +251,7 @@ export async function getSlotsDisponibles(
   fecha: string,
   duracionMinutos: number,
 ): Promise<Slot[]> {
-  const supabase = await createClient()
+  const supabase = await crearClienteLectura()
 
   // QA fase 30: sin este guard, getSlotsDisponibles() (y por lo
   // tanto crearCitaCompleta, que re-valida contra esta misma
@@ -249,7 +278,7 @@ export async function getSlotsDisponibles(
       .order('hora_inicio', { ascending: true }),
     supabase
       .from('horarios_especiales')
-      .select('fecha, hora_inicio, hora_fin, activo')
+      .select('*')
       .eq('fecha', fecha),
     supabase
       .from('dias_bloqueados')
@@ -267,6 +296,13 @@ export async function getSlotsDisponibles(
       .single(),
   ])
 
+  // Igual que en getFechasDisponibles: un error de base NO significa
+  // "sin horarios" — se lanza para que la API/pantalla lo muestre como error.
+  const errorBase = errHorarios ?? errEspeciales ?? errBloqueados ?? errCitas
+  if (errorBase) {
+    throw new Error(`[getSlotsDisponibles] ${errorBase.message}`)
+  }
+
   // Día bloqueado → sin slots
   if (bloqueados && bloqueados.length > 0) return []
 
@@ -280,7 +316,7 @@ export async function getSlotsDisponibles(
   let jornadas: Jornada[] = []
 
   if (especial) {
-    if (especial.activo) {
+    if (especial.activo !== false) {
       jornadas = [{ inicio: toMin(especial.hora_inicio), fin: toMin(especial.hora_fin) }]
     }
   } else {

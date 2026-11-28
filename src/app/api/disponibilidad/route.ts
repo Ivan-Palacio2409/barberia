@@ -41,6 +41,12 @@ export async function GET(req: NextRequest) {
     })
   } catch (e) {
     console.error('[api/disponibilidad] Error consultando disponibilidad:', e)
-    return NextResponse.json({ error: 'Error consultando disponibilidad' }, { status: 500 })
+    // `detail` permite ver la causa real en la pestaña Network / consola
+    // del navegador (antes solo se veía "500" sin explicación).
+    const detail = e instanceof Error ? e.message : String(e)
+    return NextResponse.json(
+      { error: 'Error consultando disponibilidad', detail },
+      { status: 500 },
+    )
   }
 }

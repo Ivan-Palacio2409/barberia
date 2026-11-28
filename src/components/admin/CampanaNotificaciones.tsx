@@ -156,16 +156,19 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
       </button>
 
       {open && (
-        // Móvil: panel fijo bajo la barra superior, con 12px de margen a
-        // cada lado (antes era `absolute right-0 w-80` anclado a la
-        // campana, que en pantallas angostas se salía por la izquierda
-        // y dejaba el texto cortado). Desde `sm`: dropdown de 320px
-        // anclado a la campana, como antes.
+        // Móvil y tablet pequeña (< md = 768px): panel fijo bajo la barra
+        // superior, con 12px de margen a cada lado.
+        // OJO: en este proyecto `sm` NO es 640px sino 390px (ver
+        // tailwind.config.ts). Antes el dropdown anclado a la campana
+        // (`absolute right-0 w-80`) arrancaba en `sm`, así que en un
+        // celular de ~400-500px de ancho se aplicaba en vez del panel
+        // fijo y se salía por la izquierda (texto cortado). Ahora el
+        // dropdown anclado solo se usa desde `md`.
         <div
           role="dialog"
           aria-label="Notificaciones"
           style={{ '--campana-top': `${topMovil}px` } as React.CSSProperties}
-          className="fixed inset-x-3 top-[var(--campana-top)] z-50 overflow-hidden rounded-2xl border border-border bg-card shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-80 sm:shadow-lg"
+          className="fixed inset-x-3 top-[var(--campana-top)] z-50 overflow-hidden rounded-2xl border border-border bg-card shadow-xl md:absolute md:inset-x-auto md:right-0 md:top-11 md:w-80 md:shadow-lg"
         >
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
             <p className="text-sm font-semibold text-foreground">Notificaciones</p>

@@ -15,7 +15,7 @@
 // cache leen cada uno su propia copia del body, sin pisarse.
 // ============================================================
 
-const CACHE_NAME = 'forma-v2'
+const CACHE_NAME = 'forma-v3'
 const OFFLINE_URL = '/offline'
 
 const STATIC_PRECACHE = [
@@ -85,14 +85,27 @@ self.addEventListener('fetch', (event) => {
 
   // Paginas HTML: Network First con fallback offline
   if (request.headers.get('accept')?.includes('text/html')) {
+    // Las pantallas privadas (admin y cliente) NO se guardan en cache:
+    // son dinamicas, dependen de la sesion y una copia vieja mostraria
+    // datos desactualizados (o de otra sesion) al volver a entrar.
+    const esPrivada =
+      url.pathname.startsWith('/admin') || url.pathname.startsWith('/cliente')
+
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (response.ok && !esPrivada) {
             // clone() SINCRONO, antes de devolver response al
             // navegador — ver nota de FIX arriba.
             const responseParaCache = response.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, responseParaCache))
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, responseParaCache))
+              // FIX: "Uncaught (in promise) NetworkError: Failed to execute
+              // 'put' on 'Cache'" — si la navegacion se cancela mientras se
+              // guarda la copia, put() rechaza; no es un error real, solo
+              // se pierde la copia en cache.
+              .catch(() => {})
           }
           return response
         })

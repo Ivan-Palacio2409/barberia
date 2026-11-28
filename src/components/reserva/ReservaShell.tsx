@@ -52,7 +52,20 @@ export function ReservaShell({ categorias = [], fechasDisponibles = [] }: Props)
       .then((r) => {
         // 429 (rate limit) / 500 devuelven un objeto o [] — no son
         // una lista de fechas válida, se trata como error reintentable.
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        if (!r.ok) {
+          // Mostrar en consola la causa real que devuelve el servidor.
+          return r
+            .json()
+            .catch(() => null)
+            .then((body: { detail?: string; error?: string } | null) => {
+              console.error(
+                '[reserva] /api/disponibilidad falló:',
+                r.status,
+                body?.detail ?? body?.error ?? '(sin detalle)',
+              )
+              throw new Error(`HTTP ${r.status}`)
+            })
+        }
         return r.json()
       })
       .then((data: unknown) => {

@@ -149,7 +149,18 @@ export async function middleware(request: NextRequest) {
           },
           setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
             cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
-            response = NextResponse.next({ request: { headers: requestHeaders } })
+            // FIX (401 "No autenticado" al guardar horarios): antes se
+            // reutilizaba `requestHeaders`, una copia de los headers sacada
+            // ANTES de refrescar la sesión. Así, cuando el middleware
+            // renovaba el token vencido, el Route Handler (/api/admin/*)
+            // seguía recibiendo la cookie VIEJA (token expirado + refresh
+            // token ya rotado) y respondía 401. Ahora los headers se
+            // reconstruyen DESPUÉS de actualizar request.cookies, para que
+            // lo que ve la ruta de API sea la sesión ya renovada.
+            const headersActualizados = new Headers(request.headers)
+            headersActualizados.set('x-nonce', nonce)
+            headersActualizados.set('x-pathname', pathname)
+            response = NextResponse.next({ request: { headers: headersActualizados } })
             cookiesToSet.forEach(({ name, value, options }) =>
               response.cookies.set(name, value, options)
             )

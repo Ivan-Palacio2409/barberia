@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import type { Resena } from '@/types'
 import { StarRating } from '@/components/resenas/StarRating'
 import { cn } from '@/lib/utils'
+import { llamarApiAdminGenerica } from '@/services/horarios'
 
 // ============================================================
 // ResenasAdminShell.tsx — Fase 22
@@ -75,8 +76,8 @@ export function ResenasAdminShell({ resenas: inicial, promedio, total }: Resenas
     if (!confirm('Eliminar esta resena permanentemente?')) return
     setEliminando(id)
     try {
-      const res = await fetch(`/api/admin/resenas/${id}`, { method: 'DELETE' })
-      if (res.ok) {
+      const res = await llamarApiAdminGenerica<{ ok: boolean }>(`/api/admin/resenas/${id}`, 'DELETE')
+      if (res !== null) {
         startTransition(() => setResenas(prev => prev.filter(r => r.id !== id)))
       }
     } finally {
