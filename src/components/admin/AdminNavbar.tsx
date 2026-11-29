@@ -12,8 +12,9 @@ import { AutoHideHeader } from '@/components/shared/AutoHideHeader'
 // Barra superior con nombre del admin, campana de
 // notificaciones pendientes y acceso rapido al perfil.
 // Server Component — los datos se leen en el servidor.
-// Sticky top-0 con auto-ocultado: desaparece al bajar y reaparece
-// apenas se sube un poco (AutoHideHeader), igual que el sitio público.
+// Fixed con auto-ocultado: desaparece al bajar y reaparece apenas se
+// sube un poco (AutoHideHeader), igual que el sitio público. En escritorio
+// arranca a la derecha del sidebar (lg:left-60 = ancho w-60 del sidebar).
 // ============================================================
 
 export async function AdminNavbar() {
@@ -35,7 +36,11 @@ export async function AdminNavbar() {
   const hoy = hoyLegible()
 
   return (
-    <AutoHideHeader className="sticky top-0 z-40 h-14 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 border-b border-border flex items-center justify-between gap-2 px-3 sm:px-6">
+    <>
+    {/* La barra es fixed (el scroll de la página sí la mueve; sticky fallaba por el
+        overflow-x:hidden de html/body). Este bloque reserva el alto que ocupa. */}
+    <div aria-hidden="true" className="h-14 shrink-0" />
+    <AutoHideHeader className="fixed top-0 left-0 right-0 lg:left-60 z-40 h-14 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/85 border-b border-border flex items-center justify-between gap-2 px-3 sm:px-6">
       <div className="flex items-center gap-2 min-w-0">
         <AdminMobileMenuButton />
         <p className="text-sm text-muted-foreground capitalize truncate">{hoy}</p>
@@ -62,5 +67,6 @@ export async function AdminNavbar() {
         <CerrarSesionBoton />
       </div>
     </AutoHideHeader>
+    </>
   )
 }

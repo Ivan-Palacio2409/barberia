@@ -14,6 +14,7 @@ import {
 import type { ListaEsperaConCliente } from '@/services/lista-espera-admin'
 import type { EstadoListaEspera } from '@/types'
 import { ModalWhatsApp } from './ModalWhatsApp'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 import {
   construirEnlaceWhatsApp,
   mensajeCitaAgendada,
@@ -130,6 +131,7 @@ export function ListaEsperaAdminShell({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [modalWhatsApp, setModalWhatsApp] = useState<ModalWhatsAppState | null>(null)
   const [, startTransition] = useTransition()
+  const { confirmar, dialogo } = useConfirm()
 
   const filtradas = solicitudes.filter(s => {
     const okEstado = filtro === 'todas' || s.estado === filtro
@@ -409,12 +411,21 @@ export function ListaEsperaAdminShell({
                         title="Crea la cita confirmada en el calendario con la fecha y hora que pidió el cliente y abre su WhatsApp con los detalles."
                         variant="success"
                         disabled={enProgreso}
-                        onClick={() => {
+                        onClick={async () => {
                           const hora = formatHora(s.hora_solicitada)
-                          const ok = window.confirm(
-                            `¿Agendar la cita de ${s.cliente.nombre} el ${formatFecha(s.fecha_solicitada)}` +
-                              `${hora ? ` a las ${hora}` : ''}?\n\nQuedará confirmada en el calendario y se abrirá su WhatsApp con los detalles para que se los envíes.`
-                          )
+                          const ok = await confirmar({
+                            titulo: 'Agendar cita',
+                            descripcion: (
+                              <>
+                                ¿Agendar la cita de <strong className="text-foreground">{s.cliente.nombre}</strong> el{' '}
+                                {formatFecha(s.fecha_solicitada)}{hora ? ` a las ${hora}` : ''}?
+                                <br /><br />
+                                Quedará confirmada en el calendario y se abrirá su WhatsApp con los detalles para que se los envíes.
+                              </>
+                            ),
+                            confirmarTexto: 'Agendar',
+                            variante: 'default',
+                          })
                           if (!ok) return
                           void ejecutarAccion(
                             s.id,
@@ -485,6 +496,8 @@ export function ListaEsperaAdminShell({
           onClose={() => setModalWhatsApp(null)}
         />
       )}
+
+      {dialogo}
     </div>
   )
 }

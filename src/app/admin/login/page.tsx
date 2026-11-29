@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/hooks/useAuth'
 import { BotonVolver } from '@/components/auth/BotonVolver'
+import { esAppInstalada, marcarLoginDePestana } from '@/lib/pwa'
 
 // ============================================================
 // /admin/login — login dedicado para el panel administrativo.
@@ -32,9 +33,11 @@ export default function AdminLoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
 
-  // Si ya hay sesión de admin activa, saltar directo al dashboard
+  // Si ya hay sesión de admin activa, saltar directo al dashboard, pero SOLO
+  // en la app instalada (ícono de inicio). En una pestaña normal del navegador
+  // siempre se pide el login, aunque quede una sesión guardada.
   useEffect(() => {
-    if (!loading && user && profile?.rol === 'administrador') {
+    if (!loading && user && profile?.rol === 'administrador' && esAppInstalada()) {
       router.replace('/admin')
     }
   }, [user, profile, loading, router])
@@ -52,6 +55,8 @@ export default function AdminLoginPage() {
       setError('Correo o contraseña incorrectos.')
       return
     }
+    // Marca esta pestaña como "ya inició sesión" (ver AdminShell).
+    marcarLoginDePestana()
     router.replace('/admin')
   }
 

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { guardarSuscripcionAdmin, eliminarSuscripcionAdmin } from '@/services/push-admin'
 import { logger } from '@/lib/logger'
+import { BUILD_ID } from '@/lib/build-id'
 
 export type AvisosEstado =
   | 'cargando'
@@ -35,7 +36,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 
 async function obtenerRegistro(): Promise<ServiceWorkerRegistration> {
   const existente = await navigator.serviceWorker.getRegistration()
-  if (!existente) await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+  if (!existente) await navigator.serviceWorker.register(`/sw.js?v=${BUILD_ID}`, { scope: '/' })
   return navigator.serviceWorker.ready
 }
 

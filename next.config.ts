@@ -6,7 +6,21 @@
 
 import type { NextConfig } from 'next'
 
+// ID único del despliegue. En Vercel es el commit; en local (build) uno de
+// respaldo; en desarrollo 'dev' (no se compara nada). Se graba en el JS del
+// navegador y en el servidor: si difieren, useAutoUpdate recarga la página.
+const BUILD_ID =
+  process.env.NODE_ENV !== 'production'
+    ? 'dev'
+    : process.env.VERCEL_GIT_COMMIT_SHA ||
+      process.env.VERCEL_DEPLOYMENT_ID ||
+      `local-${Date.now()}`
+
 const nextConfig: NextConfig = {
+  // ── Versión del despliegue (actualización automática) ───────
+  env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
+  generateBuildId: async () => BUILD_ID,
+
   // ── Indicador de desarrollo (el botón "N" flotante) ──────────
   // Solo aparece en `next dev`, nunca en producción. Se apaga
   // porque estorbaba visualmente mientras se revisaba el sitio.

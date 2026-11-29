@@ -1,8 +1,10 @@
 'use client'
 
-import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import { AdminSidebarProvider } from './AdminSidebarContext'
 import { AdminAppPrompt } from './AdminAppPrompt'
+import { esAppInstalada, hayLoginDePestana } from '@/lib/pwa'
 
 // ============================================================
 // AdminShell.tsx
@@ -42,9 +44,41 @@ interface AdminShellProps {
 
 export function AdminShell({ children, sidebar, navbar }: AdminShellProps) {
   const pathname = usePathname()
+  const router = useRouter()
+  // 'verificando' es lo que se pinta en el servidor y en el primer render del
+  // cliente (así no hay desajuste de hidratación ni se alcanza a ver el panel).
+  const [acceso, setAcceso] = useState<'verificando' | 'ok'>('verificando')
+
+  // ── Regla de acceso al panel ───────────────────────────────
+  //  · App instalada (ícono de inicio): la sesión guardada basta -> entra directo.
+  //  · Pestaña normal del navegador: SIEMPRE pasa por el login, aunque el
+  //    navegador conserve una sesión. Tras iniciar sesión en esa pestaña
+  //    (marca en sessionStorage) puede navegar el panel con normalidad.
+  // Es una regla de comodidad/privacidad en el cliente; la seguridad real
+  // sigue siendo middleware.ts + las políticas RLS de Supabase.
+  useEffect(() => {
+    if (pathname === '/admin/login') return
+    if (esAppInstalada() || hayLoginDePestana()) {
+      setAcceso('ok')
+      return
+    }
+    router.replace('/admin/login')
+  }, [pathname, router])
 
   if (pathname === '/admin/login') {
     return <>{children}</>
+  }
+
+  if (acceso !== 'ok') {
+    return (
+      <div className="admin-theme flex min-h-screen items-center justify-center bg-background">
+        <div
+          role="status"
+          aria-label="Verificando acceso"
+          className="h-9 w-9 animate-spin rounded-full border-2 border-border border-t-primary"
+        />
+      </div>
+    )
   }
 
   return (

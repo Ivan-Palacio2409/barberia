@@ -7,6 +7,7 @@
 // ============================================================
 
 import { useEffect, useState } from 'react'
+import { BUILD_ID } from '@/lib/build-id'
 
 export function useServiceWorker() {
   const [updateDisponible, setUpdateDisponible] = useState(false)
@@ -17,7 +18,9 @@ export function useServiceWorker() {
     if (!('serviceWorker' in navigator)) return
 
     navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
+      // El ?v= hace que cada despliegue sea un service worker distinto: el
+      // navegador lo instala y activa solo, y el SW borra las cachés viejas.
+      .register(`/sw.js?v=${BUILD_ID}`, { scope: '/' })
       .then((reg) => {
         setRegistration(reg)
 

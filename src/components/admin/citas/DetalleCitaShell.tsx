@@ -9,6 +9,7 @@ import { actualizarEstadoCita, cancelarCitaAdmin } from '@/services/citas'
 import { ModalReagendar } from './ModalReagendar'
 import { GaleriaReferencia } from './GaleriaReferencia'
 import { AsistenciaCard } from './AsistenciaCard'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 // ============================================================
 // DetalleCitaShell.tsx — Fase 19
@@ -64,6 +65,7 @@ export function DetalleCitaShell({ cita, historial }: Props) {
   const [tab, setTab] = useState<TabDetalle>('cita')
   const [modalReagendar, setModalReagendar] = useState(false)
   const [, startTransition] = useTransition()
+  const { confirmar, dialogo } = useConfirm()
 
   const servicios =
     (cita as unknown as { cita_servicios?: { servicio: { nombre: string; duracion_minutos: number; precio: number } }[] })
@@ -140,8 +142,15 @@ export function DetalleCitaShell({ cita, historial }: Props) {
           )}
           {puedeCancelar && (
             <button
-              onClick={() => {
-                if (confirm('¿Cancelar esta cita?')) handleCancelar()
+              onClick={async () => {
+                const ok = await confirmar({
+                  titulo: 'Cancelar cita',
+                  descripcion: 'La cita quedará cancelada y el horario se liberará.',
+                  confirmarTexto: 'Sí, cancelar cita',
+                  cancelarTexto: 'Volver',
+                  variante: 'danger',
+                })
+                if (ok) handleCancelar()
               }}
               className="flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition-colors font-medium"
             >
@@ -331,6 +340,8 @@ export function DetalleCitaShell({ cita, historial }: Props) {
           }}
         />
       )}
+
+      {dialogo}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import type { Resena } from '@/types'
 import { StarRating } from '@/components/resenas/StarRating'
 import { cn } from '@/lib/utils'
 import { llamarApiAdminGenerica } from '@/services/horarios'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 // ============================================================
 // ResenasAdminShell.tsx — Fase 22
@@ -55,6 +56,7 @@ export function ResenasAdminShell({ resenas: inicial, promedio, total }: Resenas
   const [filtro, setFiltro] = useState<typeof FILTROS[number]>('Todas')
   const [eliminando, setEliminando] = useState<string | null>(null)
   const [, startTransition] = useTransition()
+  const { confirmar, dialogo } = useConfirm()
 
   const filtradas = filtro === 'Todas'
     ? resenas
@@ -73,7 +75,14 @@ export function ResenasAdminShell({ resenas: inicial, promedio, total }: Resenas
   }))
 
   async function handleEliminar(id: string) {
-    if (!confirm('Eliminar esta resena permanentemente?')) return
+    const ok = await confirmar({
+      titulo: 'Eliminar reseña',
+      descripcion: 'Esta reseña se eliminará de forma permanente y no se podrá recuperar.',
+      confirmarTexto: 'Eliminar',
+      cancelarTexto: 'Cancelar',
+      variante: 'danger',
+    })
+    if (!ok) return
     setEliminando(id)
     try {
       const res = await llamarApiAdminGenerica<{ ok: boolean }>(`/api/admin/resenas/${id}`, 'DELETE')
@@ -237,6 +246,8 @@ export function ResenasAdminShell({ resenas: inicial, promedio, total }: Resenas
           ))}
         </div>
       )}
+
+      {dialogo}
     </div>
   )
 }

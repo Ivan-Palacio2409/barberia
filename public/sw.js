@@ -15,7 +15,10 @@
 // cache leen cada uno su propia copia del body, sin pisarse.
 // ============================================================
 
-const CACHE_NAME = 'forma-v4'
+// La versión llega en la URL de registro (/sw.js?v=<despliegue>), así cada
+// despliegue usa una caché nueva y el evento "activate" borra las anteriores.
+const BUILD = new URL(self.location.href).searchParams.get('v') || 'dev'
+const CACHE_NAME = `forma-${BUILD}`
 const OFFLINE_URL = '/offline'
 
 const STATIC_PRECACHE = [

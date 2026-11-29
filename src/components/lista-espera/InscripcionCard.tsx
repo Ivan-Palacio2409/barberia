@@ -5,6 +5,7 @@ import type { ListaEspera } from '@/types'
 import { EstadoBadge } from './EstadoBadge'
 import { cancelarInscripcion } from '@/services/lista-espera'
 import { TIMEZONE_NEGOCIO } from '@/lib/date-utils'
+import { useConfirm } from '@/components/shared/ConfirmDialog'
 
 interface InscripcionCardProps {
   inscripcion: ListaEspera
@@ -36,12 +37,20 @@ function formatHora(hora: string) {
 
 export function InscripcionCard({ inscripcion, onCancelada }: InscripcionCardProps) {
   const [cancelando, setCancelando] = useState(false)
+  const { confirmar, dialogo } = useConfirm()
 
   async function handleCancelar() {
-    if (!confirm('¿Seguro que deseas cancelar esta solicitud?')) return
+    const ok = await confirmar({
+      titulo: 'Cancelar solicitud',
+      descripcion: '¿Seguro que deseas cancelar esta solicitud de lista de espera?',
+      confirmarTexto: 'Sí, cancelar',
+      cancelarTexto: 'Volver',
+      variante: 'danger',
+    })
+    if (!ok) return
     setCancelando(true)
-    const ok = await cancelarInscripcion(inscripcion.id)
-    if (ok) onCancelada(inscripcion.id)
+    const exito = await cancelarInscripcion(inscripcion.id)
+    if (exito) onCancelada(inscripcion.id)
     else setCancelando(false)
   }
 
@@ -97,6 +106,8 @@ export function InscripcionCard({ inscripcion, onCancelada }: InscripcionCardPro
           {cancelando ? 'Cancelando...' : 'Cancelar solicitud'}
         </button>
       )}
+
+      {dialogo}
     </article>
   )
 }

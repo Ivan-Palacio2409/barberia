@@ -245,7 +245,7 @@ export function ReportesShell({ reporte }: ReportesShellProps) {
           muestra el resumen del mes en curso, "Periodo personalizado"
           se activa solo al presionar "Aplicar filtros", y "Por
           servicio" el desglose por servicio del mismo periodo. */}
-      <div className="flex gap-1 border-b border-border">
+      <div className="flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {[
           { key: 'mes', label: 'Mes actual' },
           { key: 'filtros', label: reporteFiltrado ? `Periodo (${desde} — ${hasta})` : 'Periodo personalizado' },
@@ -253,8 +253,11 @@ export function ReportesShell({ reporte }: ReportesShellProps) {
         ].map(tab => (
           <button
             key={tab.key}
-            onClick={() => setTabActiva(tab.key as typeof tabActiva)}
-            className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+            onClick={(e) => {
+              setTabActiva(tab.key as typeof tabActiva)
+              e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+            }}
+            className={`shrink-0 px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
               tabActiva === tab.key
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
