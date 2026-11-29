@@ -23,6 +23,13 @@ import { destinoVolverAuth } from '@/lib/volver'
 // celulares colombianos reales; el esquema local aceptaba
 // cualquier secuencia de 10 dígitos (incluyendo fijos), lo cual
 // no tiene sentido para un campo que se usa para WhatsApp/SMS.
+//
+// Flujo en dos pasos (para que sea más intuitivo entrar con Google):
+//   Paso 1: solo "Nombre completo" + botón "Siguiente".
+//   Paso 2: aparecen teléfono, correo y contraseñas y el botón pasa
+//           a ser "Crear cuenta".
+// Los términos, "o continúa con Google" y "Inicia sesión" se ven
+// SIEMPRE, en los dos pasos, debajo del botón.
 // ============================================================
 
 const schema = registroSchema
@@ -36,12 +43,30 @@ export default function RegistroPage() {
   const [serverError, setServerError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [paso, setPaso] = useState<1 | 2>(1)
 
   const {
     register,
     handleSubmit,
+    trigger,
+    setFocus,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema) })
+
+  // Paso 1 -> valida solo el nombre y muestra el resto del formulario.
+  // Paso 2 -> validación completa y creación de la cuenta.
+  const alEnviar = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (paso === 1) {
+      const nombreValido = await trigger('nombre')
+      if (nombreValido) {
+        setPaso(2)
+        setTimeout(() => setFocus('telefono'), 0)
+      }
+      return
+    }
+    await handleSubmit(onSubmit)(e)
+  }
 
   const onSubmit = async (values: FormValues) => {
     setSubmitting(true)
@@ -107,7 +132,7 @@ export default function RegistroPage() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+        <form onSubmit={alEnviar} noValidate className="space-y-4">
           {serverError && (
             <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
               {serverError}
@@ -125,50 +150,62 @@ export default function RegistroPage() {
             />
           </Field>
 
-          {/* Teléfono */}
-          <Field label="Teléfono (10 dígitos)" error={errors.telefono?.message}>
-            <input
-              type="tel"
-              autoComplete="tel"
-              placeholder="3001234567"
-              maxLength={10}
-              className={inputClass}
-              {...register('telefono')}
-            />
-          </Field>
+          {paso === 2 && (
+            <>
+            {/* Teléfono */}
+            <Field label="Teléfono (10 dígitos)" error={errors.telefono?.message}>
+              <input
+                type="tel"
+                autoComplete="tel"
+                placeholder="3001234567"
+                maxLength={10}
+                className={inputClass}
+                {...register('telefono')}
+              />
+            </Field>
 
-          {/* Email */}
-          <Field label="Correo electrónico" error={errors.email?.message}>
-            <input
-              type="email"
-              autoComplete="email"
-              placeholder="tu@correo.com"
-              className={inputClass}
-              {...register('email')}
-            />
-          </Field>
+            {/* Email */}
+            <Field label="Correo electrónico" error={errors.email?.message}>
+              <input
+                type="email"
+                autoComplete="email"
+                placeholder="tu@correo.com"
+                className={inputClass}
+                {...register('email')}
+              />
+            </Field>
 
-          {/* Contraseña */}
-          <Field label="Contraseña" error={errors.password?.message}>
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Mínimo 8 caracteres"
-              className={inputClass}
-              {...register('password')}
-            />
-          </Field>
+            {/* Contraseña */}
+            <Field label="Contraseña" error={errors.password?.message}>
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder="Mínimo 8 caracteres"
+                className={inputClass}
+                {...register('password')}
+              />
+            </Field>
 
-          {/* Confirmar contraseña */}
-          <Field label="Confirmar contraseña" error={errors.confirmPassword?.message}>
-            <input
-              type="password"
-              autoComplete="new-password"
-              placeholder="Repite tu contraseña"
-              className={inputClass}
-              {...register('confirmPassword')}
-            />
-          </Field>
+            {/* Confirmar contraseña */}
+            <Field label="Confirmar contraseña" error={errors.confirmPassword?.message}>
+              <input
+                type="password"
+                autoComplete="new-password"
+                placeholder="Repite tu contraseña"
+                className={inputClass}
+                {...register('confirmPassword')}
+              />
+            </Field>
+            </>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+          >
+            {paso === 1 ? 'Siguiente' : submitting ? 'Creando cuenta...' : 'Crear cuenta'}
+          </button>
 
           {/* Aviso legal */}
           <p className="text-xs text-gray-400">
@@ -182,14 +219,6 @@ export default function RegistroPage() {
             </Link>
             .
           </p>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
-          >
-            {submitting ? 'Creando cuenta...' : 'Crear cuenta'}
-          </button>
         </form>
 
         <div className="relative flex items-center gap-3">

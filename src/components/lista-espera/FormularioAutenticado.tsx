@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Cliente } from '@/types'
 import { inscribirseListaEspera } from '@/services/lista-espera'
+import { avisarListaEsperaAction } from '@/app/actions/lista-espera'
 import { hoyISO, sumarDias, sumarMeses } from '@/lib/date-utils'
 
 interface FormularioAutenticadoProps {
@@ -49,12 +50,20 @@ export function FormularioAutenticado({ cliente, serviciosOpciones, onExito }: F
     setEnviando(true)
 
     try {
-      await inscribirseListaEspera({
+      const inscripcion = await inscribirseListaEspera({
         cliente_id: cliente.id,
         fecha_solicitada: fecha,
         hora_solicitada: hora,
         servicios_deseados: serviciosSeleccionados.join(', ') || undefined,
       })
+      // Push al celular del admin. Si falla no afecta al cliente: la inscripción ya quedó.
+      if (inscripcion?.id) {
+        try {
+          await avisarListaEsperaAction(inscripcion.id)
+        } catch {
+          /* el aviso es secundario */
+        }
+      }
       onExito()
     } catch {
       setError('No se pudo registrar la solicitud. Intenta de nuevo.')

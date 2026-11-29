@@ -1,13 +1,17 @@
 'use client'
 
-import { useState, useTransition } from 'react'
 import type { CitaDashboard } from '@/types'
-import { actionCompletarCita } from '@/app/actions/admin-citas'
 
 // ============================================================
 // CitasHoyWidget.tsx — Fase 17
-// Lista de citas del dia con acciones rapidas inline.
-// Client Component para acciones sin navegacion.
+// Lista de citas del dia (solo lectura).
+//
+// Las reservas quedan CONFIRMADAS apenas el cliente reserva, asi
+// que aca no hay botones de "confirmar" ni "completar": solo se
+// muestra la hora, el cliente, sus servicios y el estado.
+// Cada cita se ve en dos filas (hora + estado arriba, nombre y
+// servicios abajo) para que el nombre no se corte en pantallas
+// angostas.
 // ============================================================
 
 const ESTADO_LABEL: Record<string, string> = {
@@ -33,24 +37,6 @@ interface Props {
 }
 
 export function CitasHoyWidget({ citas }: Props) {
-  const [estados, setEstados] = useState<Record<string, string>>(
-    Object.fromEntries(citas.map((c) => [c.id, c.estado]))
-  )
-  const [errores, setErrores] = useState<Record<string, string>>({})
-  const [pending, startTransition] = useTransition()
-
-  function handleCompletar(id: string) {
-    setErrores((prev) => ({ ...prev, [id]: '' }))
-    startTransition(async () => {
-      const res = await actionCompletarCita(id)
-      if (res.error) {
-        setErrores((prev) => ({ ...prev, [id]: res.error! }))
-      } else {
-        setEstados((prev) => ({ ...prev, [id]: 'completada' }))
-      }
-    })
-  }
-
   if (citas.length === 0) {
     return (
       <p className="text-sm text-muted-foreground py-6 text-center">
@@ -61,45 +47,29 @@ export function CitasHoyWidget({ citas }: Props) {
 
   return (
     <ul className="divide-y divide-border">
-      {citas.map((cita) => {
-        const estado = estados[cita.id] ?? cita.estado
-        return (
-          <li key={cita.id} className="py-4 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
-            {/* Hora */}
-            <span className="text-sm font-mono text-muted-foreground w-24 shrink-0">
+      {citas.map((cita) => (
+        <li key={cita.id} className="py-4 space-y-1.5">
+          {/* Hora + estado */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-mono text-muted-foreground whitespace-nowrap">
               {formatHora(cita.hora_inicio)} – {formatHora(cita.hora_fin)}
             </span>
+            <span
+              className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${ESTADO_COLOR[cita.estado] ?? ''}`}
+            >
+              {ESTADO_LABEL[cita.estado] ?? cita.estado}
+            </span>
+          </div>
 
-            {/* Info */}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">{cita.cliente_nombre}</p>
-              <p className="text-xs text-muted-foreground truncate">
-                {cita.servicios_nombres.join(', ') || 'Sin servicios'}
-              </p>
-              {errores[cita.id] && (
-                <p className="text-xs text-destructive mt-0.5">{errores[cita.id]}</p>
-              )}
-            </div>
-
-            {/* Estado + acciones */}
-            <div className="flex items-center gap-2 shrink-0">
-              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${ESTADO_COLOR[estado] ?? ''}`}>
-                {ESTADO_LABEL[estado] ?? estado}
-              </span>
-
-              {estado === 'pendiente' || estado === 'confirmada' ? (
-                <button
-                  onClick={() => handleCompletar(cita.id)}
-                  disabled={pending}
-                  className="text-xs px-3 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors disabled:opacity-50"
-                >
-                  Completar
-                </button>
-              ) : null}
-            </div>
-          </li>
-        )
-      })}
+          {/* Cliente + servicios (sin truncar) */}
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-foreground break-words">{cita.cliente_nombre}</p>
+            <p className="text-xs text-muted-foreground break-words">
+              {cita.servicios_nombres.join(', ') || 'Sin servicios'}
+            </p>
+          </div>
+        </li>
+      ))}
     </ul>
   )
 }

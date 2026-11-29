@@ -146,6 +146,7 @@ function PerfilPageContent() {
             {/* Volver al inicio */}
             <Link
               href="/"
+              prefetch
               className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground border border-border rounded-full px-3.5 py-2 transition-colors flex-shrink-0"
             >
               <HomeIcon />

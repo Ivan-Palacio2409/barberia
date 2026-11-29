@@ -5,6 +5,28 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/hooks/useAuth'
 import { BotonVolver } from '@/components/auth/BotonVolver'
 import { esAppInstalada, marcarLoginDePestana } from '@/lib/pwa'
+import { createClient } from '@/lib/supabase/client'
+
+// ============================================================
+// Google (solo iniciar sesión): el botón manda a /auth/callback con
+// next=/admin. Ahí se verifica que la cuenta sea administrador; si no
+// lo es, no se deja pasar (y si la cuenta se acababa de crear, se borra)
+// y se vuelve aquí con ?error=no_admin para mostrar el aviso. Con
+// correo y contraseña pasa lo mismo: una cuenta que no es admin se
+// rechaza aquí mismo con un mensaje.
+// ============================================================
+
+const MSG_NO_ADMIN = 'Esta cuenta no tiene acceso al panel de administración.'
+
+async function cuentaActualEsAdmin(): Promise<boolean> {
+  const supabase = createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return false
+  const { data } = await supabase.from('profiles').select('rol').eq('id', user.id).maybeSingle()
+  return data?.rol === 'administrador'
+}
 
 // ============================================================
 // /admin/login — login dedicado para el panel administrativo.
@@ -12,7 +34,7 @@ import { esAppInstalada, marcarLoginDePestana } from '@/lib/pwa'
 // Antes /admin/login solo redirigía al login compartido de
 // clientes (/login). A pedido: esta es una página totalmente
 // aparte, con su propio formulario y estilo (tema oscuro/dorado
-// del panel admin, sin botón de Google, sin link de registro),
+// del panel admin, sin link de registro; Google solo para iniciar sesión),
 // en vez de compartir la de clientes.
 //
 // Usa el mismo useAuth().signIn() de siempre por debajo — el
@@ -24,7 +46,7 @@ import { esAppInstalada, marcarLoginDePestana } from '@/lib/pwa'
 // ============================================================
 
 export default function AdminLoginPage() {
-  const { signIn, user, profile, loading } = useAuth()
+  const { signIn, signOut, user, profile, loading } = useAuth()
   const router = useRouter()
 
   const [email, setEmail] = useState('')
@@ -32,6 +54,29 @@ export default function AdminLoginPage() {
   const [mostrarPassword, setMostrarPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  const [googleCargando, setGoogleCargando] = useState(false)
+  const [volvioDeGoogle, setVolvioDeGoogle] = useState(false)
+
+  // Resultado del regreso desde Google (/auth/callback): ?error=... o ?ok=1
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const err = params.get('error')
+    if (err === 'no_admin') {
+      setError('Esta cuenta de Google no tiene acceso al panel. Solo puede iniciar sesión el administrador.')
+    } else if (err === 'oauth') {
+      setError('No se pudo iniciar sesión con Google. Intenta de nuevo.')
+    }
+    if (params.get('ok') === '1') setVolvioDeGoogle(true)
+    if (err || params.get('ok')) window.history.replaceState(null, '', '/admin/login')
+  }, [])
+
+  // Admin que acaba de entrar con Google: marcar la pestaña y pasar al panel.
+  useEffect(() => {
+    if (volvioDeGoogle && !loading && user && profile?.rol === 'administrador') {
+      marcarLoginDePestana()
+      router.replace('/admin')
+    }
+  }, [volvioDeGoogle, user, profile, loading, router])
 
   // Si ya hay sesión de admin activa, saltar directo al dashboard, pero SOLO
   // en la app instalada (ícono de inicio). En una pestaña normal del navegador
@@ -50,14 +95,42 @@ export default function AdminLoginPage() {
     setError(null)
     setEnviando(true)
     const { error: err } = await signIn(email.trim(), password)
-    setEnviando(false)
     if (err) {
+      setEnviando(false)
       setError('Correo o contraseña incorrectos.')
       return
     }
+    // La cuenta existe, pero ¿es administrador? Si no, no se deja pasar.
+    if (!(await cuentaActualEsAdmin())) {
+      await signOut()
+      setEnviando(false)
+      setError(MSG_NO_ADMIN)
+      return
+    }
+    setEnviando(false)
     // Marca esta pestaña como "ya inició sesión" (ver AdminShell).
     marcarLoginDePestana()
     router.replace('/admin')
+  }
+
+  async function handleGoogle() {
+    setError(null)
+    setGoogleCargando(true)
+    const supabase = createClient()
+    const callback = new URL('/auth/callback', window.location.origin)
+    callback.searchParams.set('next', '/admin')
+    const { error: err } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: callback.toString(),
+        queryParams: { prompt: 'select_account' },
+      },
+    })
+    if (err) {
+      setGoogleCargando(false)
+      setError('No se pudo iniciar sesión con Google. Intenta de nuevo.')
+    }
+    // Si no hay error, el navegador navega a Google y esta pantalla se descarga.
   }
 
   if (loading) {
@@ -208,6 +281,29 @@ export default function AdminLoginPage() {
               'Ingresar al panel'
             )}
           </button>
+
+          {/* Separador */}
+          <div className="flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1" style={{ background: 'var(--pub-border)' }} />
+            <span className="text-xs" style={{ color: 'var(--pub-text-dim)' }}>o</span>
+            <span className="h-px flex-1" style={{ background: 'var(--pub-border)' }} />
+          </div>
+
+          {/* Google — solo iniciar sesión */}
+          <button
+            type="button"
+            onClick={handleGoogle}
+            disabled={googleCargando || enviando}
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg py-2.5 text-sm font-medium transition-colors hover:bg-white/[0.04] disabled:opacity-60"
+            style={{
+              background: 'transparent',
+              border: '1px solid var(--pub-border-strong)',
+              color: 'var(--pub-text)',
+            }}
+          >
+            <GoogleSvg />
+            {googleCargando ? 'Redirigiendo a Google...' : 'Continuar con Google'}
+          </button>
         </div>
       </div>
     </main>
@@ -230,6 +326,17 @@ function OjoTachadoSvg() {
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a20.6 20.6 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 7 11 7a20.5 20.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       <line x1="1" y1="1" x2="23" y2="23" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function GoogleSvg() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden>
+      <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.57-5.17 3.57-8.82Z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3c-1.07.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.09A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.27 14.28a7.2 7.2 0 0 1 0-4.56V6.63H1.27a12 12 0 0 0 0 10.74l4-3.09Z" />
+      <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.63l4 3.09C6.22 6.88 8.87 4.77 12 4.77Z" />
     </svg>
   )
 }

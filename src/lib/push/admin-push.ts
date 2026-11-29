@@ -29,6 +29,8 @@ export interface AdminPushResult {
   fallidas: number
   /** Motivo si no se pudo enviar nada (VAPID sin configurar, sin dispositivos...). */
   motivo?: string
+  /** Un texto por cada envío fallido (código HTTP del servicio push + mensaje). Sirve para diagnosticar. */
+  detalle?: string[]
 }
 
 const TIMEOUT_MS = 5000
@@ -76,6 +78,7 @@ async function enviar(payload: AdminPushPayload): Promise<AdminPushResult> {
   let enviadas = 0
   let fallidas = 0
   const caducadas: string[] = []
+  const detalle: string[] = []
 
   await Promise.all(
     subs.map(async (s) => {
@@ -90,8 +93,14 @@ async function enviar(payload: AdminPushPayload): Promise<AdminPushResult> {
         fallidas++
         const status = (e as { statusCode?: number }).statusCode
         // 404 / 410: el celular ya no está suscrito (desinstaló la app, revocó el permiso...)
-        if (status === 404 || status === 410) caducadas.push(s.id as string)
-        else logger.warn('[push-admin] Falló un envío:', status, (e as Error).message)
+        if (status === 404 || status === 410) {
+          caducadas.push(s.id as string)
+          detalle.push(`${status}: el dispositivo ya no está suscrito (se eliminó)`)
+        } else {
+          const msg = (e as { body?: string; message?: string }).body || (e as Error).message
+          logger.warn('[push-admin] Falló un envío:', status, msg)
+          detalle.push(`${status ?? 'sin código'}: ${String(msg).slice(0, 160)}`)
+        }
       }
     }),
   )
@@ -100,7 +109,7 @@ async function enviar(payload: AdminPushPayload): Promise<AdminPushResult> {
     await supabase.from('push_suscripciones_admin').delete().in('id', caducadas)
   }
 
-  return { enviadas, fallidas }
+  return { enviadas, fallidas, ...(detalle.length > 0 ? { detalle } : {}) }
 }
 
 /** Envía un push al admin. Nunca lanza; tiene tope de tiempo. */
@@ -148,5 +157,39 @@ export async function notificarAdminNuevaReserva(datos: {
     })
   } catch (e) {
     logger.error('[push-admin] No se pudo avisar la nueva reserva:', e)
+  }
+}
+
+/** Aviso de "nueva solicitud en lista de espera" con el nombre del cliente y lo que pidió. */
+export async function notificarAdminListaEspera(datos: {
+  listaEsperaId: string
+  clienteId: string
+  fecha: string // YYYY-MM-DD
+  hora?: string | null // HH:MM(:SS)
+}): Promise<void> {
+  try {
+    const supabase = createServiceRoleClient()
+    const { data: cliente } = await supabase
+      .from('clientes')
+      .select('nombre')
+      .eq('id', datos.clienteId)
+      .maybeSingle()
+
+    const nombre = (cliente?.nombre as string | undefined) ?? 'Un cliente'
+    const dia = new Date(`${datos.fecha}T12:00:00`).toLocaleDateString('es-CO', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    })
+    const hora = datos.hora ? ` a las ${datos.hora.slice(0, 5)}` : ''
+
+    await enviarPushAdmin({
+      title: 'Lista de espera',
+      body: `${nombre} pidió turno · ${dia}${hora}`,
+      url: '/admin/lista-espera',
+      tag: `espera-${datos.listaEsperaId}`,
+    })
+  } catch (e) {
+    logger.error('[push-admin] No se pudo avisar la solicitud de lista de espera:', e)
   }
 }

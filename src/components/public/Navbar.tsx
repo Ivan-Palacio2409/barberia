@@ -59,6 +59,7 @@ export function Navbar() {
         {/* Logo */}
         <Link
           href={ROUTES.home}
+          prefetch
           className="flex items-center gap-2.5 shrink-0 tap-target"
           aria-label="BARBERÍA — inicio"
         >

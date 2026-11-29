@@ -10,6 +10,7 @@
 
 import { createClient as createServerClient } from '@/lib/supabase/server'
 import { logger } from '@/lib/logger'
+import { notificarAdminListaEspera } from '@/lib/push/admin-push'
 
 export interface InscribirseInvitadoParams {
   nombre: string
@@ -71,15 +72,29 @@ export async function crearClienteEInscribirse(
   }
 
   // 3. Inscribir en lista de espera
-  const { error } = await supabase.from('lista_espera').insert({
-    cliente_id: clienteId,
-    fecha_solicitada: params.fecha_solicitada,
-    hora_solicitada: params.hora_solicitada ?? null,
-    servicios_deseados: params.servicios_deseados ?? null,
-  })
+  const { data: inscripcion, error } = await supabase
+    .from('lista_espera')
+    .insert({
+      cliente_id: clienteId,
+      fecha_solicitada: params.fecha_solicitada,
+      hora_solicitada: params.hora_solicitada ?? null,
+      servicios_deseados: params.servicios_deseados ?? null,
+    })
+    .select('id')
+    .single()
 
   if (error) {
     return { ok: false, error: 'No se pudo crear la solicitud.' }
+  }
+
+  // 4. Push al celular del admin (PWA). Nunca lanza ni bloquea la inscripción.
+  if (inscripcion?.id) {
+    await notificarAdminListaEspera({
+      listaEsperaId: inscripcion.id as string,
+      clienteId: clienteId as string,
+      fecha: params.fecha_solicitada,
+      hora: params.hora_solicitada,
+    })
   }
 
   return { ok: true }

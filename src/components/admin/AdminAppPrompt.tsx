@@ -46,10 +46,11 @@ export function AdminAppPrompt({ variant }: { variant: 'banner' | 'card' }) {
     try {
       const res = await fetch('/api/admin/push/test', { method: 'POST' })
       const data = await res.json()
+      const extra = Array.isArray(data.detalle) && data.detalle.length > 0 ? ` (${data.detalle.join(' | ')})` : ''
       setPrueba(
         data.ok
           ? 'Enviada. Debería llegarte en unos segundos.'
-          : `No se envió${data.motivo ? `: ${data.motivo}` : '.'}`,
+          : `No se envió${data.motivo ? `: ${data.motivo}` : '.'}${extra}`,
       )
     } catch {
       setPrueba('No se pudo enviar la prueba.')
