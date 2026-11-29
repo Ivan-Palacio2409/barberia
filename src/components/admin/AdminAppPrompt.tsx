@@ -26,7 +26,10 @@ export function AdminAppPrompt({ variant }: { variant: 'banner' | 'card' }) {
 
   useEffect(() => {
     try {
-      setCerrado(localStorage.getItem(CLAVE_CERRADO) === '1')
+      // sessionStorage: si lo cierras, vuelve a aparecer la próxima vez que
+      // abras la app (antes quedaba oculto para siempre y los avisos podían
+      // quedar sin activar sin que nadie se diera cuenta).
+      setCerrado(sessionStorage.getItem(CLAVE_CERRADO) === '1')
     } catch {
       setCerrado(false)
     }
@@ -35,7 +38,7 @@ export function AdminAppPrompt({ variant }: { variant: 'banner' | 'card' }) {
   const cerrar = () => {
     setCerrado(true)
     try {
-      localStorage.setItem(CLAVE_CERRADO, '1')
+      sessionStorage.setItem(CLAVE_CERRADO, '1')
     } catch {
       /* sin storage: solo se cierra por esta visita */
     }

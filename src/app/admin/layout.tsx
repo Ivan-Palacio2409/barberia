@@ -21,6 +21,7 @@
 // en /admin) y no el sitio publico de los clientes.
 // ============================================================
 
+import { Suspense } from 'react'
 import type { Metadata, Viewport } from 'next'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
@@ -50,7 +51,16 @@ export const viewport: Viewport = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AdminShell sidebar={<AdminSidebar />} navbar={<AdminNavbar />}>
+    // La barra superior consulta la base de datos; va en Suspense para que
+    // NO frene el resto de la pantalla (menú y contenido salen de una vez).
+    <AdminShell
+      sidebar={<AdminSidebar />}
+      navbar={
+        <Suspense fallback={<div aria-hidden="true" className="h-14 shrink-0" />}>
+          <AdminNavbar />
+        </Suspense>
+      }
+    >
       {children}
     </AdminShell>
   )

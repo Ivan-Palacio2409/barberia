@@ -19,19 +19,23 @@ import { AutoHideHeader } from '@/components/shared/AutoHideHeader'
 
 export async function AdminNavbar() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  // getSession lee la sesión de la cookie (sin viajar a Supabase Auth). Aquí
+  // solo se usa para mostrar el nombre; la seguridad real es RLS + middleware.
+  const { data: { session } } = await supabase.auth.getSession()
+  const userId = session?.user?.id
 
-  let nombreAdmin = 'Administrador'
-  if (user) {
+  // El nombre y el contador de alertas son independientes: se piden a la vez.
+  const nombrePromise = (async () => {
+    if (!userId) return null
     const { data: profile } = await supabase
       .from('profiles')
       .select('nombre')
-      .eq('id', user.id)
-      .single()
-    if (profile?.nombre) nombreAdmin = profile.nombre
-  }
-
-  const pendientes = await countAlertasAdminNoLeidas()
+      .eq('id', userId)
+      .maybeSingle()
+    return (profile?.nombre as string | undefined) ?? null
+  })()
+  const [nombre, pendientes] = await Promise.all([nombrePromise, countAlertasAdminNoLeidas()])
+  const nombreAdmin = nombre ?? 'Administrador'
 
   const hoy = hoyLegible()
 

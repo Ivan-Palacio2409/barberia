@@ -3,7 +3,7 @@
 // tests baja en disponibilidad.ts, la lógica con más reglas de
 // negocio del proyecto (jornadas, horarios especiales, días
 // bloqueados, descansos entre citas, fechas pasadas).
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // ── Mock de Supabase server client ────────────────────────────
 // Cada tabla resuelve a datos configurables por test. El objeto
@@ -50,6 +50,10 @@ vi.mock('@/lib/supabase/server', () => ({
 describe('disponibilidad', () => {
   beforeEach(() => {
     resetTablas()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   describe('toMin / toTime', () => {
@@ -162,6 +166,87 @@ describe('disponibilidad', () => {
       const { getSlotsDisponibles } = await import('@/services/disponibilidad')
       const result = await getSlotsDisponibles('2999-01-15', 60)
       expect(result).toEqual([])
+    })
+  })
+
+  // ── HOY ───────────────────────────────────────────────────────
+  // Bug reportado: aunque había horas libres hoy, el calendario no dejaba
+  // agendar para el día de hoy (el cálculo arrancaba en mañana).
+  describe('citas para el día de hoy', () => {
+    // Domingo 29-nov-2026. 10:00 a.m. en Bogotá (UTC-5) = 15:00 UTC.
+    const DOMINGO = 0
+
+    function horaBogota(utc: string) {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(utc))
+    }
+
+    it('getFechasDisponibles incluye HOY si todavía quedan horarios libres', async () => {
+      horaBogota('2026-11-29T15:00:00Z') // 10:00 a.m. Bogotá
+      tablas.horarios_trabajo = {
+        data: [{ dia_semana: DOMINGO, hora_inicio: '09:00', hora_fin: '18:00', activo: true }],
+        error: null,
+      }
+
+      const { getFechasDisponibles } = await import('@/services/disponibilidad')
+      const fechas = await getFechasDisponibles(60, 7)
+
+      expect(fechas).toContain('2026-11-29')
+    })
+
+    it('getFechasDisponibles NO incluye hoy si ya no cabe ninguna cita', async () => {
+      horaBogota('2026-11-29T22:30:00Z') // 5:30 p.m. Bogotá; la jornada cierra 6:00 p.m.
+      tablas.horarios_trabajo = {
+        data: [{ dia_semana: DOMINGO, hora_inicio: '09:00', hora_fin: '18:00', activo: true }],
+        error: null,
+      }
+
+      const { getFechasDisponibles } = await import('@/services/disponibilidad')
+      const fechas = await getFechasDisponibles(60, 7)
+
+      expect(fechas).not.toContain('2026-11-29')
+    })
+
+    it('getSlotsDisponibles de hoy no ofrece horas que ya pasaron', async () => {
+      horaBogota('2026-11-29T15:00:00Z') // 10:00 a.m. Bogotá
+      tablas.horarios_trabajo = {
+        data: [{ dia_semana: DOMINGO, hora_inicio: '09:00', hora_fin: '12:00', activo: true }],
+        error: null,
+      }
+
+      const { getSlotsDisponibles } = await import('@/services/disponibilidad')
+      const slots = await getSlotsDisponibles('2026-11-29', 60)
+
+      expect(slots.length).toBeGreaterThan(0)
+      expect(slots.every((s) => s.horaInicio > '10:00')).toBe(true)
+      expect(slots[0]).toEqual({ horaInicio: '10:15', horaFin: '11:15' })
+    })
+
+    it('el calendario y la lista de horas coinciden (si hay fecha, hay horas)', async () => {
+      horaBogota('2026-11-29T15:00:00Z')
+      tablas.horarios_trabajo = {
+        data: [{ dia_semana: DOMINGO, hora_inicio: '09:00', hora_fin: '11:30', activo: true }],
+        error: null,
+      }
+
+      const { getFechasDisponibles, getSlotsDisponibles } = await import('@/services/disponibilidad')
+      const fechas = await getFechasDisponibles(60, 0)
+      const slots = await getSlotsDisponibles('2026-11-29', 60)
+
+      expect(fechas.includes('2026-11-29')).toBe(slots.length > 0)
+    })
+  })
+
+  describe('calcularSlotsDelDia', () => {
+    it('un paso de 0 no cuelga el cálculo (usa 15 min)', async () => {
+      const { calcularSlotsDelDia } = await import('@/lib/disponibilidad-utils')
+      const r = calcularSlotsDelDia({
+        jornadas: [{ inicio: 540, fin: 600 }],
+        ocupados: [],
+        duracion: 30,
+        paso: 0,
+      })
+      expect(r.map((x) => x.inicio)).toEqual([540, 555, 570])
     })
   })
 })

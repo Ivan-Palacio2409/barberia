@@ -1,3 +1,4 @@
+// src/hooks/useAdminApp.ts
 'use client'
 
 // ============================================================
@@ -9,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { guardarSuscripcionAdmin, eliminarSuscripcionAdmin } from '@/services/push-admin'
 import { logger } from '@/lib/logger'
-import { BUILD_ID } from '@/lib/build-id'
+import { registrarServiceWorker } from '@/lib/sw-register'
 
 export type AvisosEstado =
   | 'cargando'
@@ -35,8 +36,8 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 async function obtenerRegistro(): Promise<ServiceWorkerRegistration> {
-  const existente = await navigator.serviceWorker.getRegistration()
-  if (!existente) await navigator.serviceWorker.register(`/sw.js?v=${BUILD_ID}`, { scope: '/' })
+  // Siempre se registra con la versión actual (si ya está al día, no hace nada).
+  await registrarServiceWorker()
   return navigator.serviceWorker.ready
 }
 
@@ -76,46 +77,96 @@ export function useAdminApp() {
   }, [])
 
   // ── Estado de los avisos push ───────────────────────────────
+  // Se revisa al abrir Y cada vez que la app vuelve al primer plano. Antes solo
+  // se revisaba al abrir: una app que quedaba horas en segundo plano podía
+  // perder su suscripción (el celular la renueva o la vence) y no se enteraba
+  // hasta que alguien la cerrara y la abriera de nuevo -> reservas sin aviso.
   useEffect(() => {
-    let cancelado = false
-    ;(async () => {
-      const standalone =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (navigator as Navigator & { standalone?: boolean }).standalone === true
-      const ios =
-        /iphone|ipad|ipod/i.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    let montado = true
+    let revisando = false
+    let ultimaRevision = 0
 
-      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        if (!cancelado) setAvisos(ios && !standalone ? 'requiere_instalar_ios' : 'sin_soporte')
-        return
-      }
-      if (!VAPID_PUBLIC_KEY) {
-        if (!cancelado) setAvisos('sin_vapid')
-        return
-      }
-      if (Notification.permission === 'denied') {
-        if (!cancelado) setAvisos('denegado')
-        return
-      }
+    const revisar = async (esInicial: boolean) => {
+      if (revisando) return
+      revisando = true
       try {
-        const reg = await obtenerRegistro()
-        const sub = await reg.pushManager.getSubscription()
-        if (cancelado) return
-        if (sub) {
-          setAvisos('activo')
-          // Re-sincroniza por si la fila se perdió (otro login, base limpiada...)
-          void guardarSuscripcionAdmin(sub)
-        } else {
-          setAvisos('inactivo')
+        const standalone =
+          window.matchMedia('(display-mode: standalone)').matches ||
+          (navigator as Navigator & { standalone?: boolean }).standalone === true
+        const ios =
+          /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+          if (montado) setAvisos(ios && !standalone ? 'requiere_instalar_ios' : 'sin_soporte')
+          return
         }
-      } catch (e) {
-        logger.error('[AdminApp] No se pudo leer la suscripción push:', e)
-        if (!cancelado) setAvisos('sin_soporte')
+        if (!VAPID_PUBLIC_KEY) {
+          if (montado) setAvisos('sin_vapid')
+          return
+        }
+        if (Notification.permission === 'denied') {
+          if (montado) setAvisos('denegado')
+          return
+        }
+        try {
+          const reg = await obtenerRegistro()
+          const sub = await reg.pushManager.getSubscription()
+          if (!montado) return
+          if (sub) {
+            setAvisos('activo')
+            // Re-sincroniza por si la fila se perdió (otro login, base limpiada...)
+            void guardarSuscripcionAdmin(sub)
+          } else if (Notification.permission === 'granted') {
+            // AUTO-REPARACIÓN: el permiso ya estaba concedido pero el celular
+            // perdió la suscripción (iOS la da de baja si se reinstala la app o
+            // si el servicio push la vence). Se vuelve a crear sola, sin tocar nada.
+            try {
+              const nueva = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY) as BufferSource,
+              })
+              const r = await guardarSuscripcionAdmin(nueva)
+              if (!montado) return
+              if (r.ok) {
+                setAvisos('activo')
+              } else {
+                await nueva.unsubscribe()
+                setAvisos('inactivo')
+              }
+            } catch (e) {
+              logger.warn('[AdminApp] No se pudo re-suscribir automáticamente:', e)
+              if (montado) setAvisos('inactivo')
+            }
+          } else if (montado) {
+            setAvisos('inactivo')
+          }
+        } catch (e) {
+          logger.error('[AdminApp] No se pudo leer la suscripción push:', e)
+          // En una revisión posterior no se pisa un estado que ya era bueno.
+          if (montado && esInicial) setAvisos('sin_soporte')
+        }
+      } finally {
+        ultimaRevision = Date.now()
+        revisando = false
       }
-    })()
+    }
+
+    void revisar(true)
+
+    const alVolver = () => {
+      if (document.visibilityState !== 'visible') return
+      // Freno: como mucho una revisión cada 30 s al ir y venir entre apps.
+      if (Date.now() - ultimaRevision < 30_000) return
+      void revisar(false)
+    }
+    document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('online', alVolver)
+
     return () => {
-      cancelado = true
+      montado = false
+      document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('online', alVolver)
     }
   }, [])
 

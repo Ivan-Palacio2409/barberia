@@ -1,8 +1,15 @@
 // src/services/disponibilidad.ts
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
-import { toMin, toTime, nombreDia, formatFechaLarga } from '@/lib/disponibilidad-utils'
-import { hoyDate, hoyISO } from '@/lib/date-utils'
+import {
+  toMin,
+  toTime,
+  nombreDia,
+  formatFechaLarga,
+  calcularSlotsDelDia,
+  type Jornada,
+} from '@/lib/disponibilidad-utils'
+import { hoyISO, horaActualISO, sumarDias } from '@/lib/date-utils'
 
 // Re-exportadas para no romper otros imports server-side existentes
 // (ej. server actions). Los Client Components deben importar estas
@@ -21,8 +28,6 @@ interface HorarioTrabajo {
   activo: boolean
   bloque?: 'manana' | 'tarde'
 }
-
-type Jornada = { inicio: number; fin: number }
 
 interface HorarioEspecial {
   fecha: string
@@ -66,28 +71,9 @@ async function crearClienteLectura() {
   }
 }
 
-/**
- * Devuelve true si existe al menos un slot libre en el rango del día
- * dados los bloques ya ocupados y la duración requerida.
- */
-function haySlotLibre(
-  inicioJornada: number,
-  finJornada: number,
-  bloques: Array<{ inicio: number; fin: number }>,
-  duracion: number,
-  descanso: number,
-): boolean {
-  // Ordenar bloques ocupados
-  const sorted = [...bloques].sort((a, b) => a.inicio - b.inicio)
-
-  let cursor = inicioJornada
-
-  for (const bloque of sorted) {
-    if (cursor + duracion <= bloque.inicio) return true
-    cursor = Math.max(cursor, bloque.fin + descanso)
-  }
-
-  return cursor + duracion <= finJornada
+/** Hora actual de Bogotá en minutos desde medianoche (24:05 -> 5 por seguridad). */
+function ahoraEnMinutos(): number {
+  return toMin(horaActualISO()) % (24 * 60)
 }
 
 // ============================================================
@@ -101,8 +87,10 @@ function haySlotLibre(
  * Lógica:
  * 1. Obtener horarios_trabajo activos (o horarios_especiales).
  * 2. Excluir dias_bloqueados.
- * 3. Para cada fecha candidata verificar si existe al menos un
- *    slot libre (duracion + descanso entre citas).
+ * 3. Para cada fecha candidata (HOY incluido) verificar si existe al
+ *    menos un horario libre, con la MISMA función que usa la lista de
+ *    horas (calcularSlotsDelDia). Para hoy, solo cuentan los horarios
+ *    que todavía no han pasado.
  */
 export async function getFechasDisponibles(
   duracionMinutos: number,
@@ -110,12 +98,11 @@ export async function getFechasDisponibles(
 ): Promise<string[]> {
   const supabase = await crearClienteLectura()
 
-  const hoy = hoyDate()
-
-  const hasta = new Date(hoy)
-  hasta.setDate(hasta.getDate() + diasAdelante)
-  const hastaISO = hasta.toISOString().split('T')[0]
+  // Todo con strings YYYY-MM-DD ancladas a Bogotá (sin Date.toISOString,
+  // que corre el día según la zona horaria del servidor).
   const hoyStr = hoyISO()
+  const hastaISO = sumarDias(hoyStr, diasAdelante)
+  const ahoraMin = ahoraEnMinutos()
 
   // Fetch en paralelo
   const [
@@ -193,40 +180,38 @@ export async function getFechasDisponibles(
 
   const fechasDisponibles: string[] = []
 
-  const cursor = new Date(hoy)
-  // Empezar desde mañana para no ofrecer el mismo día
-  cursor.setDate(cursor.getDate() + 1)
+  // i = 0 es HOY: antes el bucle arrancaba en mañana, y por eso hoy nunca
+  // salía disponible aunque hubiera horas libres.
+  for (let i = 0; i <= diasAdelante; i++) {
+    const iso = sumarDias(hoyStr, i)
+    if (diasBloqueadosSet.has(iso)) continue
 
-  while (cursor <= hasta) {
-    const iso = cursor.toISOString().split('T')[0]
-    const diaSemana = cursor.getDay() // 0=Dom … 6=Sab
+    const diaSemana = new Date(`${iso}T12:00:00`).getDay() // 0=Dom … 6=Sab
 
-    if (!diasBloqueadosSet.has(iso)) {
-      // Determinar jornadas del día: especial tiene prioridad
-      const especial = especialesMap.get(iso)
-      let jornadas: Jornada[] = []
+    // Determinar jornadas del día: especial tiene prioridad
+    const especial = especialesMap.get(iso)
+    let jornadas: Jornada[] = []
 
-      if (especial) {
-        if (especial.activo !== false) {
-          jornadas = [{ inicio: toMin(especial.hora_inicio), fin: toMin(especial.hora_fin) }]
-        }
-        // si especial.activo = false (solo si la columna existe) → día cerrado
-      } else {
-        jornadas = horariosMap.get(diaSemana) ?? []
+    if (especial) {
+      if (especial.activo !== false) {
+        jornadas = [{ inicio: toMin(especial.hora_inicio), fin: toMin(especial.hora_fin) }]
       }
-
-      if (jornadas.length > 0) {
-        const bloques = citasPorFecha.get(iso) ?? []
-        const hayLibre = jornadas.some((j) =>
-          haySlotLibre(j.inicio, j.fin, bloques, duracionMinutos, tiempoDescanso),
-        )
-        if (hayLibre) {
-          fechasDisponibles.push(iso)
-        }
-      }
+      // si especial.activo = false (solo si la columna existe) → día cerrado
+    } else {
+      jornadas = horariosMap.get(diaSemana) ?? []
     }
 
-    cursor.setDate(cursor.getDate() + 1)
+    if (jornadas.length === 0) continue
+
+    const libres = calcularSlotsDelDia({
+      jornadas,
+      ocupados: citasPorFecha.get(iso) ?? [],
+      duracion: duracionMinutos,
+      paso: tiempoDescanso,
+      desdeMin: i === 0 ? ahoraMin : undefined,
+    })
+
+    if (libres.length > 0) fechasDisponibles.push(iso)
   }
 
   return fechasDisponibles
@@ -335,29 +320,19 @@ export async function getSlotsDisponibles(
   }))
   bloquesCitas.sort((a, b) => a.inicio - b.inicio)
 
-  const slots: Slot[] = []
+  // Para HOY se descartan los horarios que ya pasaron.
+  const calculados = calcularSlotsDelDia({
+    jornadas,
+    ocupados: bloquesCitas,
+    duracion: duracionMinutos,
+    paso: tiempoDescanso,
+    desdeMin: fecha === hoyStr ? ahoraEnMinutos() : undefined,
+  })
 
-  for (const jornada of jornadas) {
-    let cursor = jornada.inicio
-
-    while (cursor + duracionMinutos <= jornada.fin) {
-      const slotFin = cursor + duracionMinutos
-
-      // Verificar que no choca con ninguna cita ocupada
-      const choca = bloquesCitas.some(
-        (b) => cursor < b.fin && slotFin > b.inicio,
-      )
-
-      if (!choca) {
-        slots.push({
-          horaInicio: toTime(cursor),
-          horaFin: toTime(slotFin),
-        })
-      }
-
-      cursor += tiempoDescanso
-    }
-  }
+  const slots: Slot[] = calculados.map((c) => ({
+    horaInicio: toTime(c.inicio),
+    horaFin: toTime(c.fin),
+  }))
 
   return slots
 }

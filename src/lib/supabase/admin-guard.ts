@@ -1,3 +1,4 @@
+// src/lib/supabase/admin-guard.ts
 // ============================================================
 // lib/supabase/admin-guard.ts
 //
@@ -32,7 +33,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 
-type AdminGuardOk = { ok: true }
+type AdminGuardOk = { ok: true; userId: string }
 type AdminGuardFail = { ok: false; response: NextResponse }
 
 function noAutenticado(motivo: string): AdminGuardFail {
@@ -123,5 +124,5 @@ export async function requireAdmin(): Promise<AdminGuardOk | AdminGuardFail> {
     }
   }
 
-  return { ok: true }
+  return { ok: true, userId }
 }

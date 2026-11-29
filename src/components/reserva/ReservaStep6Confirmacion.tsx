@@ -1,7 +1,7 @@
 // src/components/reserva/ReservaStep6Confirmacion.tsx
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useReserva } from '@/hooks/useReserva'
 import { formatFechaLarga } from '@/lib/disponibilidad-utils'
@@ -114,10 +114,21 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
     consentimientoFotos,
     precioTotal,
     duracionTotal,
-    reset,
   } = useReserva()
 
   const [enviando, setEnviando] = useState(false)
+  // true desde que la cita se creó hasta que el navegador llega al recibo.
+  // Mantiene la pantalla "Confirmando…" fija: antes, al limpiar la reserva
+  // el asistente volvía al paso 1 y se veía un instante antes del recibo.
+  const [redirigiendo, setRedirigiendo] = useState(false)
+  const respaldoNavegacion = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (respaldoNavegacion.current) clearTimeout(respaldoNavegacion.current)
+    }
+  }, [])
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const total = precioTotal()
@@ -163,17 +174,27 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
         } else {
           setErrorMsg(resultado.error ?? 'Error al crear la cita. Intenta de nuevo.')
         }
+        setEnviando(false)
         return
       }
 
-      // Limpiar el estado de reserva y redirigir
-      reset()
-      router.push(`/reserva-confirmada/${resultado.citaId}`)
+      // La reserva YA está creada. NO se llama a reset() acá: eso devolvía el
+      // asistente al paso 1 mientras se cargaba el recibo. La reserva en curso
+      // se limpia en la propia página del recibo (LimpiarReservaEnCurso).
+      const destino = `/reserva-confirmada/${resultado.citaId}`
+      setRedirigiendo(true)
+      router.replace(destino)
+
+      // Respaldo: si la navegación se queda trabada (señal débil), se fuerza
+      // la carga completa del recibo en vez de dejar la pantalla fija.
+      respaldoNavegacion.current = setTimeout(() => {
+        window.location.assign(destino)
+      }, 10_000)
+      return
     } catch {
       setErrorMsg('Error inesperado. Intenta de nuevo.')
-    } finally {
-      setEnviando(false)
     }
+    setEnviando(false)
   }
 
   if (!datosCliente || !fechaSeleccionada || !horaInicio || !horaFin) {
@@ -191,6 +212,32 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
 
   return (
     <div className="space-y-6">
+      {/* Pantalla de carga fija mientras se crea la cita y se abre el recibo.
+          Cubre todo el asistente, así nunca se ve otro paso en el medio. */}
+      {(enviando || redirigiendo) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4"
+          style={{ background: 'var(--pub-bg)' }}
+        >
+          <svg
+            className="h-10 w-10 animate-spin"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="var(--pub-gold)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+          <p className="text-sm font-medium" style={{ color: 'var(--pub-text)' }}>
+            {redirigiendo ? 'Reserva confirmada. Abriendo tu recibo…' : 'Creando tu cita…'}
+          </p>
+        </div>
+      )}
+
       {/* Encabezado */}
       <div>
         <h2
@@ -321,7 +368,7 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
         <button
           type="button"
           onClick={onBack}
-          disabled={enviando}
+          disabled={enviando || redirigiendo}
           className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm border transition-all duration-200 disabled:opacity-50"
           style={{ borderColor: 'rgba(245, 245, 245,0.3)', color: 'var(--pub-text-muted)' }}
         >
@@ -332,7 +379,7 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
         <button
           type="button"
           onClick={handleConfirmar}
-          disabled={enviando}
+          disabled={enviando || redirigiendo}
           className="flex-1 sm:flex-none sm:ml-auto px-8 py-3 rounded-full text-sm font-semibold transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
           style={{
             background: enviando

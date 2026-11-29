@@ -1,3 +1,4 @@
+// src/hooks/useAutoUpdate.ts
 'use client'
 
 // ============================================================
@@ -103,9 +104,17 @@ export function useAutoUpdate() {
       else recargar()
     }
 
+    // Al restaurar la página desde la memoria rápida del navegador (botón atrás,
+    // o una PWA que el sistema congeló), no se vuelve a ejecutar nada: sin esto
+    // quedaba mostrando la versión con la que se congeló.
+    const alRestaurar = (e: PageTransitionEvent) => {
+      if (e.persisted) void comprobar()
+    }
+
     void comprobar()
     const intervalo = window.setInterval(comprobar, INTERVALO_MS)
     document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener('pageshow', alRestaurar)
     window.addEventListener('online', comprobar)
     window.addEventListener('error', onError)
     window.addEventListener('unhandledrejection', onRejection)
@@ -116,6 +125,7 @@ export function useAutoUpdate() {
     return () => {
       window.clearInterval(intervalo)
       document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener('pageshow', alRestaurar)
       window.removeEventListener('online', comprobar)
       window.removeEventListener('error', onError)
       window.removeEventListener('unhandledrejection', onRejection)

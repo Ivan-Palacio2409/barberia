@@ -9,8 +9,10 @@
 // ============================================================
 
 import { useAutoUpdate } from '@/hooks/useAutoUpdate'
+import { useServiceWorkerSync } from '@/hooks/useServiceWorkerSync'
 
 export function PWAUpdateToast() {
   useAutoUpdate()
+  useServiceWorkerSync()
   return null
 }

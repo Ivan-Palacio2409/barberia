@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { ROUTES } from '@/constants'
+import { LimpiarReservaEnCurso } from '@/components/reserva/LimpiarReservaEnCurso'
 
 // ── Tipos internos ────────────────────────────────────────────
 interface CitaResumen {
@@ -183,6 +184,8 @@ export default async function ReservaConfirmadaPage({
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-20">
+      {/* La cita ya existe: se limpia la reserva en curso del navegador */}
+      <LimpiarReservaEnCurso />
       <div className="w-full max-w-md space-y-8">
         {/* Icono check animado */}
         <div className="flex flex-col items-center gap-4 text-center">

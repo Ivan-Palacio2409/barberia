@@ -94,13 +94,27 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Panel admin, zona cliente y API: NUNCA se guardan en ninguna caché
+      // (dependen de la sesión y deben verse siempre en su última versión).
+      {
+        source: '/admin/:path*',
+        headers: [{ key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' }],
+      },
+      {
+        source: '/cliente/:path*',
+        headers: [{ key: 'Cache-Control', value: 'private, no-cache, no-store, max-age=0, must-revalidate' }],
+      },
+      {
+        source: '/api/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+      },
       // Cache para el manifest y el SW
       {
         source: '/manifest.webmanifest',
         headers: [
           {
             key: 'Cache-Control',
-            value: 'public, max-age=86400',
+            value: 'public, max-age=0, must-revalidate',
           },
           {
             key: 'Content-Type',
@@ -113,7 +127,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: 'Cache-Control',
-            value: 'public, max-age=86400',
+            value: 'public, max-age=0, must-revalidate',
           },
           {
             key: 'Content-Type',
