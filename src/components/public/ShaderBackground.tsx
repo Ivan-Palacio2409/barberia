@@ -1,3 +1,4 @@
+// src/components/public/ShaderBackground.tsx
 'use client'
 
 import { useEffect, useRef } from 'react'
@@ -15,13 +16,8 @@ import { useEffect, useRef } from 'react'
 // no interferir con el contenido ni la accesibilidad del hero.
 // ============================================================
 
-export function ShaderBackground() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-
+// Arranca el shader sobre un canvas ya visible. Devuelve la función de limpieza.
+function iniciarShader(canvas: HTMLCanvasElement): (() => void) | undefined {
     let raf = 0
     let ro: ResizeObserver | null = null
 
@@ -141,6 +137,49 @@ void main() {
       cancelAnimationFrame(raf)
       window.removeEventListener('mousemove', handleMouseMove)
       ro?.disconnect()
+    }
+}
+
+export function ShaderBackground() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    let limpiar: (() => void) | undefined
+    let cancelado = false
+
+    const arrancar = () => {
+      if (cancelado) return
+      // Los dos héroes (escritorio y móvil) se montan siempre y uno queda oculto
+      // por CSS. El oculto no tiene tamaño: antes igual corría el shader a
+      // pantalla completa, duplicando el trabajo de la GPU en el celular.
+      if (canvas.clientWidth === 0 || canvas.clientHeight === 0) return
+      // Quien prefiere menos movimiento no necesita el humo animado.
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      limpiar = iniciarShader(canvas)
+    }
+
+    // Se espera a que el navegador termine de pintar y esté libre: el fondo es
+    // solo decoración y no debe competir con la carga de la página.
+    const ric = (window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    })
+    let idleId: number | undefined
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    if (ric.requestIdleCallback) {
+      idleId = ric.requestIdleCallback(arrancar, { timeout: 1500 })
+    } else {
+      timeoutId = setTimeout(arrancar, 600)
+    }
+
+    return () => {
+      cancelado = true
+      if (idleId !== undefined) ric.cancelIdleCallback?.(idleId)
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
+      limpiar?.()
     }
   }, [])
 

@@ -1,3 +1,4 @@
+// src/components/admin/calendario/CitaBloque.tsx
 'use client'
 
 import { useState } from 'react'
@@ -26,25 +27,42 @@ const ESTADO_BG: Record<EstadoCita, string> = {
 interface Props {
   cita: CitaCalendario
   compact?: boolean
+  /**
+   * Bloque bajito (citas cortas): hora, cliente y servicio en UNA sola línea.
+   * Antes el servicio caía en una segunda línea que no cabía y se montaba
+   * sobre la cita de abajo.
+   */
+  lineaUnica?: boolean
 }
 
-export function CitaBloque({ cita, compact = false }: Props) {
+export function CitaBloque({ cita, compact = false, lineaUnica = false }: Props) {
   const [abierto, setAbierto] = useState(false)
 
   return (
     <>
       <button
         onClick={() => setAbierto(true)}
-        className={`w-full text-left rounded border-l-4 px-2 py-1 text-xs leading-tight transition-opacity hover:opacity-80 ${ESTADO_BG[cita.estado]}`}
+        className={`h-full w-full overflow-hidden rounded border border-l-4 px-2 text-left text-xs leading-tight shadow-sm transition-opacity hover:opacity-80 ${
+          lineaUnica ? 'flex items-center py-0' : 'py-1'
+        } ${ESTADO_BG[cita.estado]}`}
         title={`${cita.cliente.nombre} — ${cita.hora_inicio.slice(0, 5)}`}
       >
-        <span className="font-medium block truncate">
-          {cita.hora_inicio.slice(0, 5)} {cita.cliente.nombre}
-        </span>
-        {!compact && (
-          <span className="block truncate opacity-75">
-            {cita.servicios.map((s) => s.nombre).join(', ')}
+        {lineaUnica ? (
+          <span className="block w-full truncate font-medium">
+            {cita.hora_inicio.slice(0, 5)} {cita.cliente.nombre}
+            <span className="font-normal opacity-75"> · {cita.servicios.map((s) => s.nombre).join(', ')}</span>
           </span>
+        ) : (
+          <>
+            <span className="block truncate font-medium">
+              {cita.hora_inicio.slice(0, 5)} {cita.cliente.nombre}
+            </span>
+            {!compact && (
+              <span className="block truncate opacity-75">
+                {cita.servicios.map((s) => s.nombre).join(', ')}
+              </span>
+            )}
+          </>
         )}
       </button>
 

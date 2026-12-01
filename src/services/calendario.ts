@@ -129,7 +129,9 @@ export async function crearCitaManual(input: NuevaCitaManualInput): Promise<stri
     .select('id')
     .eq('fecha', input.fecha)
     .neq('estado', 'cancelada')
-    .or(`hora_inicio.lt.${horaFin},hora_fin.gt.${horaInicioFmt}`)
+    // Solapa solo si empieza antes de que termine la nueva Y termina después de que empiece.
+    .lt('hora_inicio', horaFin)
+    .gt('hora_fin', horaInicioFmt)
 
   if (errSolapadas) {
     throw new Error(errSolapadas.message)

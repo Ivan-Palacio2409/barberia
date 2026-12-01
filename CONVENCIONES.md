@@ -14,6 +14,7 @@ comentario que indique su ruta relativa a la raíz del proyecto.
   y `'use server'`: los comentarios no rompen esas directivas).
 - Usa el estilo de comentario del lenguaje: `//` en `.ts`, `.tsx`, `.js`, `.mjs`;
   `--` en `.sql`; `#` en `.py`/`.env`/`.yml`; `<!-- -->` en `.md`/`.html`.
+- Excepción: los archivos `.json` y `.webmanifest` no admiten comentarios; ahí no se pone.
 - Si el archivo se mueve o se renombra, se actualiza ese comentario.
 - Rutas con paréntesis o corchetes se escriben tal cual:
   `// src/app/(public)/reserva-confirmada/[citaId]/page.tsx`

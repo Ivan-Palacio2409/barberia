@@ -1,3 +1,4 @@
+// src/components/admin/AdminShell.tsx
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -36,6 +37,8 @@ import { esAppInstalada, hayLoginDePestana } from '@/lib/pwa'
 // se note.
 // ============================================================
 
+const CLAVE_ENTRADA = 'admin-entrada-citas'
+
 interface AdminShellProps {
   children: React.ReactNode
   sidebar: React.ReactNode
@@ -60,6 +63,19 @@ export function AdminShell({ children, sidebar, navbar }: AdminShellProps) {
     if (pathname === '/admin/login') return
     if (esAppInstalada() || hayLoginDePestana()) {
       setAcceso('ok')
+
+      // Primera pantalla de cada sesión de la app: SIEMPRE "Citas". Los íconos
+      // de inicio ya instalados (sobre todo en iPhone) siguen abriendo /admin,
+      // así que desde acá se manda a /admin/citas. La marca vive en
+      // sessionStorage: recargar el dashboard después no vuelve a redirigir,
+      // pero abrir la app de nuevo sí.
+      try {
+        const yaEntro = sessionStorage.getItem(CLAVE_ENTRADA) === '1'
+        sessionStorage.setItem(CLAVE_ENTRADA, '1')
+        if (!yaEntro && pathname === '/admin') router.replace('/admin/citas')
+      } catch {
+        /* sin sessionStorage: se queda donde abrió */
+      }
       return
     }
     router.replace('/admin/login')

@@ -1,3 +1,4 @@
+// src/app/admin/page.tsx
 // ============================================================
 // src/app/admin/page.tsx — Fase 17 (rehecho: sin ingresos/pagos)
 // Dashboard administrativo con metricas operativas en tiempo real.
@@ -7,6 +8,7 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { getDashboardStats } from '@/services/dashboard'
+import { autocompletarCitasVencidas, getResumenHoy } from '@/services/agenda-admin'
 import { StatCard } from '@/components/admin/StatCard'
 import { CitasHoyWidget } from '@/components/admin/CitasHoyWidget'
 import { DashboardRealtime } from '@/components/admin/DashboardRealtime'
@@ -85,7 +87,10 @@ const IconClock = (
 
 // ── Dashboard ─────────────────────────────────────────────────
 export default async function AdminPage() {
-  const stats = await getDashboardStats()
+  // Las citas que ya terminaron se marcan solas como completadas ANTES de
+  // contar, para que los números del día sean los reales.
+  await autocompletarCitasVencidas()
+  const [stats, resumenHoy] = await Promise.all([getDashboardStats(), getResumenHoy()])
 
   return (
     <div className="max-w-7xl mx-auto space-y-8">
@@ -107,6 +112,27 @@ export default async function AdminPage() {
           Ver analíticas completas →
         </Link>
       </div>
+
+      {/* ── Citas de hoy: totales, pendientes, completadas, canceladas ── */}
+      <section>
+        <h2 className="text-sm font-medium text-muted-foreground uppercase tracking-wide mb-3">
+          Citas de hoy
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {[
+            { titulo: 'Totales', valor: resumenHoy.total, clase: 'text-foreground' },
+            { titulo: 'Pendientes', valor: resumenHoy.pendientes, clase: 'text-amber-600' },
+            { titulo: 'Completadas', valor: resumenHoy.completadas, clase: 'text-green-600' },
+            { titulo: 'Canceladas', valor: resumenHoy.canceladas, clase: 'text-destructive' },
+            { titulo: 'No asistió', valor: resumenHoy.noAsistio, clase: 'text-stone-500' },
+          ].map((m) => (
+            <div key={m.titulo} className="bg-card rounded-xl border border-border px-4 py-3">
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{m.titulo}</p>
+              <p className={`text-2xl font-semibold mt-1 ${m.clase}`}>{m.valor}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* ── Metricas de actividad ─────────────────────────────── */}
       <section>
@@ -248,19 +274,21 @@ export default async function AdminPage() {
           </h2>
           <ul className="divide-y divide-border">
             {stats.proximas_citas.slice(1).map((cita) => (
-              <li key={cita.id} className="py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-                <span className="text-sm text-muted-foreground sm:w-48 shrink-0 capitalize">
-                  {formatFechaCita(cita.fecha)} · {formatHora(cita.hora_inicio)}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground truncate">{cita.cliente_nombre}</p>
-                  <p className="text-xs text-muted-foreground truncate">
+              <li key={cita.id} className="py-3 space-y-1">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-muted-foreground capitalize">
+                    {formatFechaCita(cita.fecha)} · {formatHora(cita.hora_inicio)}
+                  </span>
+                  <span className="text-sm text-accent font-medium whitespace-nowrap">
+                    {formatCOP(cita.precio_total)}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground break-words">{cita.cliente_nombre}</p>
+                  <p className="text-xs text-muted-foreground break-words">
                     {cita.servicios_nombres.join(', ') || 'Sin servicios'}
                   </p>
                 </div>
-                <span className="text-sm text-accent font-medium shrink-0">
-                  {formatCOP(cita.precio_total)}
-                </span>
               </li>
             ))}
           </ul>

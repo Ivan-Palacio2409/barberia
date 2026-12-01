@@ -26,7 +26,7 @@ import { CitaBloque } from './CitaBloque'
 
 const HORA_INICIO = 7
 const HORA_FIN = 21
-const SLOT_H = 60 // px por hora
+const SLOT_H = 80 // px por hora (antes 60: una cita de 30 min quedaba de 30 px y no cabían dos líneas)
 const PAD = 10 // margen superior para que la etiqueta de la primera hora no se corte
 
 function horas(): string[] {
@@ -47,7 +47,7 @@ function horaEnPx(hora: string): number {
 }
 
 function duracionEnPx(inicio: string, fin: string): number {
-  return Math.max(horaEnPx(fin) - horaEnPx(inicio), 24)
+  return Math.max(horaEnPx(fin) - horaEnPx(inicio), 28)
 }
 
 function minutosAhoraBogota(): number {
@@ -131,20 +131,24 @@ export function VistaDia({ fecha, citas, onSlotClick }: Props) {
             />
           ))}
 
-          {citas.map((cita) => (
-            <div
-              key={cita.id}
-              style={{
-                top: horaEnPx(cita.hora_inicio),
-                height: duracionEnPx(cita.hora_inicio, cita.hora_fin),
-                left: 4,
-                right: 4,
-              }}
-              className="absolute z-10"
-            >
-              <CitaBloque cita={cita} />
-            </div>
-          ))}
+          {citas.map((cita) => {
+            const alto = duracionEnPx(cita.hora_inicio, cita.hora_fin)
+            return (
+              <div
+                key={cita.id}
+                style={{
+                  // 1 px de aire arriba y abajo: dos citas seguidas ya no se ven como un solo bloque
+                  top: horaEnPx(cita.hora_inicio) + 1,
+                  height: alto - 2,
+                  left: 4,
+                  right: 4,
+                }}
+                className="absolute z-10"
+              >
+                <CitaBloque cita={cita} lineaUnica={alto < 52} />
+              </div>
+            )
+          })}
 
           {/* Línea de la hora actual */}
           {lineaAhoraVisible && ahora !== null && (

@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ConfiguracionNegocio } from '@/types'
 import { actualizarConfiguracion, getConfiguracion } from '@/services/configuracion'
+import { createClient } from '@/lib/supabase/client'
+import { actionActualizarPrecioServicio } from '@/app/actions/admin-precio-servicio'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,6 +14,12 @@ import { Label } from '@/components/ui/label'
 // Formulario completo para editar la configuración del negocio.
 // La tabla tiene una única fila — solo se hace UPDATE.
 // ============================================================
+
+interface ServicioPrecio {
+  id: string
+  nombre: string
+  precio: number
+}
 
 interface Props {
   config: ConfiguracionNegocio
@@ -29,10 +37,49 @@ export function FormConfiguracionNegocio({ config, onGuardado }: Props) {
   const [guardado,            setGuardado]            = useState(false)
   const [error,               setError]               = useState('')
 
+  // Precio del servicio: se escribe como texto para permitir borrar y teclear libre.
+  const [servicios,           setServicios]           = useState<ServicioPrecio[]>([])
+  const [precios,             setPrecios]             = useState<Record<string, string>>({})
+  const [cargandoServicios,   setCargandoServicios]   = useState(true)
+
+  useEffect(() => {
+    let vivo = true
+    createClient()
+      .from('servicios')
+      .select('id, nombre, precio')
+      .eq('activo', true)
+      .order('nombre')
+      .then(({ data }) => {
+        if (!vivo) return
+        const lista = ((data ?? []) as { id: string; nombre: string; precio: number | string }[]).map((s) => ({
+          id: s.id,
+          nombre: s.nombre,
+          precio: Number(s.precio ?? 0),
+        }))
+        setServicios(lista)
+        setPrecios(Object.fromEntries(lista.map((s) => [s.id, String(Math.round(s.precio))])))
+        setCargandoServicios(false)
+      })
+    return () => { vivo = false }
+  }, [])
+
   const guardar = async () => {
     if (!nombre.trim()) { setError('El nombre del negocio es obligatorio'); return }
     const descansoNum = parseInt(tiempoDescanso, 10)
     if (isNaN(descansoNum) || descansoNum < 0) { setError('Tiempo de descanso inválido'); return }
+
+    // Validar precios antes de guardar nada.
+    const cambios: { id: string; precio: number }[] = []
+    for (const srv of servicios) {
+      const texto = (precios[srv.id] ?? '').replace(/[^\d]/g, '')
+      const valor = Number(texto)
+      if (texto === '' || !Number.isFinite(valor) || valor < 0 || valor > 10_000_000) {
+        setError(`Precio inválido para "${srv.nombre}"`)
+        return
+      }
+      if (valor !== Math.round(srv.precio)) cambios.push({ id: srv.id, precio: valor })
+    }
+
     setError('')
     setGuardando(true)
 
@@ -47,7 +94,22 @@ export function FormConfiguracionNegocio({ config, onGuardado }: Props) {
     }
 
     const resultado = await actualizarConfiguracion(configId, payload)
+
+    // Precios (solo los que cambiaron).
+    let errorPrecio = ''
+    if (resultado.data) {
+      for (const c of cambios) {
+        const r = await actionActualizarPrecioServicio(c.id, c.precio)
+        if (!r.ok) { errorPrecio = r.error ?? 'No se pudo guardar el precio'; break }
+        setServicios((prev) => prev.map((s) => (s.id === c.id ? { ...s, precio: c.precio } : s)))
+      }
+    }
     setGuardando(false)
+
+    if (errorPrecio) {
+      setError(errorPrecio)
+      return
+    }
 
     if (resultado.data) {
       setConfigId(resultado.data.id)
@@ -129,6 +191,41 @@ export function FormConfiguracionNegocio({ config, onGuardado }: Props) {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* Precio del servicio */}
+      <section className="rounded-xl border border-border bg-card p-5 space-y-4">
+        <h2 className="font-display font-semibold text-foreground">Precio del servicio</h2>
+        <p className="text-xs text-muted-foreground -mt-2">
+          Pon el precio que quieras cobrar. Se actualiza en el sitio y en las citas nuevas; las citas ya creadas conservan su precio.
+        </p>
+        {cargandoServicios ? (
+          <div className="h-10 animate-pulse rounded-lg bg-muted sm:w-1/2" />
+        ) : servicios.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No hay servicios activos. Actívalos en Servicios.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {servicios.map((srv) => (
+              <div key={srv.id} className="space-y-1.5">
+                <Label htmlFor={`precio-${srv.id}`}>{srv.nombre || 'Servicio'} (COP)</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
+                  <Input
+                    id={`precio-${srv.id}`}
+                    type="text"
+                    inputMode="numeric"
+                    value={precios[srv.id] ?? ''}
+                    onChange={(e) =>
+                      setPrecios((prev) => ({ ...prev, [srv.id]: e.target.value.replace(/[^\d]/g, '') }))
+                    }
+                    placeholder="18000"
+                    className="pl-7"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Reservas */}

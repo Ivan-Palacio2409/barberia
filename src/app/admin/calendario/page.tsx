@@ -7,6 +7,7 @@
 // ============================================================
 
 import { getCitasByRango } from '@/services/calendario'
+import { autocompletarCitasVencidas } from '@/services/agenda-admin'
 import { CalendarioShell } from '@/components/admin/calendario'
 import { hoyDate, hoyISO } from '@/lib/date-utils'
 
@@ -33,6 +34,8 @@ interface Props {
 
 export default async function CalendarioPage({ searchParams }: Props) {
   const { desde, hasta } = getRango()
+  // Las citas que ya terminaron se marcan solas como completadas antes de leerlas.
+  await autocompletarCitasVencidas()
   const citas = await getCitasByRango(desde, hasta)
   const hoy = hoyISO()
 

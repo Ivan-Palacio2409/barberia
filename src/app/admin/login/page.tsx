@@ -1,3 +1,4 @@
+// src/app/admin/login/page.tsx
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -74,16 +75,16 @@ export default function AdminLoginPage() {
   useEffect(() => {
     if (volvioDeGoogle && !loading && user && profile?.rol === 'administrador') {
       marcarLoginDePestana()
-      router.replace('/admin')
+      router.replace('/admin/citas')
     }
   }, [volvioDeGoogle, user, profile, loading, router])
 
-  // Si ya hay sesión de admin activa, saltar directo al dashboard, pero SOLO
+  // Si ya hay sesión de admin activa, saltar directo a la sección Citas, pero SOLO
   // en la app instalada (ícono de inicio). En una pestaña normal del navegador
   // siempre se pide el login, aunque quede una sesión guardada.
   useEffect(() => {
     if (!loading && user && profile?.rol === 'administrador' && esAppInstalada()) {
-      router.replace('/admin')
+      router.replace('/admin/citas')
     }
   }, [user, profile, loading, router])
 
@@ -110,7 +111,7 @@ export default function AdminLoginPage() {
     setEnviando(false)
     // Marca esta pestaña como "ya inició sesión" (ver AdminShell).
     marcarLoginDePestana()
-    router.replace('/admin')
+    router.replace('/admin/citas')
   }
 
   async function handleGoogle() {

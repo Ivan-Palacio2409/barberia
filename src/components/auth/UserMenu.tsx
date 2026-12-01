@@ -100,7 +100,7 @@ export function UserMenu() {
               Mi perfil
             </MenuItem>
             {profile.rol === 'administrador' && (
-              <MenuItem href="/admin" onClick={() => setOpen(false)}>
+              <MenuItem href="/admin/citas" onClick={() => setOpen(false)}>
                 <AdminSvg />
                 Panel admin
               </MenuItem>
