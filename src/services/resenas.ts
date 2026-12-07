@@ -1,3 +1,4 @@
+import { avisarAdminPush } from '@/lib/push/avisar-admin'
 import { createClient } from '@/lib/supabase/client'
 import type { Resena, CitaConServicios } from '@/types'
 import { logger } from '@/lib/logger'
@@ -226,6 +227,9 @@ export async function crearResena({
   if (errorNotifAdmin) {
     logger.error('No se pudo registrar el aviso de nueva reseña al admin:', errorNotifAdmin.message)
   }
+
+  // Push al celular del admin (la campanita sola no suena en el teléfono).
+  avisarAdminPush('nueva_resena')
 
   return data as Resena
 }

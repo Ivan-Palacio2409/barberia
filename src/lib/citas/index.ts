@@ -1,4 +1,5 @@
 // src/lib/citas/index.ts
+import { avisarAdminPush } from '@/lib/push/avisar-admin'
 import { createClient } from '@/lib/supabase/client'
 import type { CitaConServicios, EstadoCita, TipoNotificacion, CanalNotificacion } from '@/types'
 import { logger } from '@/lib/logger'
@@ -80,6 +81,7 @@ export async function reagendarCita(
 
   // Insertar notificación de reagendamiento
   await insertarNotificacion(citaId, clienteId, 'reagendamiento_cita', 'whatsapp')
+  avisarAdminPush('cita_reagendada', citaId)
 }
 
 // ── Cancelar cita ────────────────────────────────────────────
@@ -117,6 +119,7 @@ export async function cancelarCita(citaId: string, clienteId: string): Promise<v
   // solo por WhatsApp (sin email configurado en este proyecto).
   await insertarNotificacion(citaId, clienteId, 'cancelacion_cita', 'whatsapp', 'cliente')
   await insertarNotificacion(citaId, clienteId, 'cancelacion_cita', 'whatsapp', 'admin')
+  avisarAdminPush('cita_cancelada', citaId)
 }
 
 // ── Obtener horarios disponibles para una fecha y duración ───

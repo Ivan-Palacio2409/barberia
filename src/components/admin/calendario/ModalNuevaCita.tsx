@@ -170,7 +170,7 @@ export function ModalNuevaCita({ slotInicial, onCreada, onCerrar }: Props) {
         <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border">
           <button
             onClick={onCerrar}
-            className="px-4 py-2 text-sm rounded-lg border border-border hover:bg-muted transition-colors"
+            className="px-4 py-2 text-sm font-medium text-foreground bg-transparent rounded-lg border border-border hover:bg-muted transition-colors"
           >
             Cancelar
           </button>

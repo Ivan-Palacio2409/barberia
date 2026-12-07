@@ -245,7 +245,7 @@ export function ModalAgregarCita({ onCerrar, onCreada }: Props) {
           <button
             type="button"
             onClick={onCerrar}
-            className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-muted"
+            className="rounded-lg border border-border bg-transparent px-4 py-2 text-sm font-medium text-foreground hover:bg-muted"
           >
             Cancelar
           </button>

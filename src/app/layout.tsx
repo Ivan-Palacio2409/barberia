@@ -12,6 +12,8 @@ import { validateEnv } from '@/lib/env'
 if (process.env.NODE_ENV !== 'test') validateEnv()
 
 import { PWAUpdateToast } from '@/components/shared/PWAUpdateToast'
+import { AppSplash } from '@/components/shared/AppSplash'
+import { startupImages } from '@/lib/splash'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import './globals.css'
 
@@ -109,6 +111,7 @@ export const metadata: Metadata = {
     capable: true,
     statusBarStyle: 'default',
     title: 'BARBERÍA',
+    startupImage: startupImages('cliente'),
   },
   // ── Iconos ───────────────────────────────────────────────────
   icons: {
@@ -126,8 +129,10 @@ export const metadata: Metadata = {
 // ── Layout ───────────────────────────────────────────────────
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning>
+    // Fondo oscuro desde el primer pintado: evita el destello/pantalla negra al abrir la app.
+    <html lang="es" suppressHydrationWarning style={{ backgroundColor: '#121414' }}>
       <body className={`${playfairDisplay.variable} ${inter.variable} font-sans antialiased`}>
+        <AppSplash />
         <ErrorBoundary>{children}</ErrorBoundary>
         <PWAUpdateToast />
       </body>

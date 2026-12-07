@@ -35,14 +35,36 @@ export interface AdminPushResult {
 
 const TIMEOUT_MS = 5000
 
+/**
+ * El "subject" de VAPID debe ser mailto:correo o una URL https. Apple (iPhone)
+ * rechaza el aviso con 403 si viene mal escrito (sin "mailto:", con espacios,
+ * o un dominio de ejemplo), y Android lo deja pasar: por eso en el iPhone no
+ * llegaba nada aunque la campanita sí mostrara el aviso. Aquí se normaliza.
+ */
+function subjectVapid(): string {
+  const crudo = (process.env.VAPID_SUBJECT ?? '').trim()
+  const correo = (process.env.ADMIN_EMAIL ?? '').trim()
+  const sitio = (process.env.NEXT_PUBLIC_SITE_URL ?? '').trim()
+
+  const candidatos = [crudo, correo, sitio]
+  for (const c of candidatos) {
+    if (!c) continue
+    if (/^https:\/\/[^\s]+$/i.test(c) && !/localhost|127\.0\.0\.1/i.test(c)) return c
+    const sinEsquema = c.replace(/^mailto:/i, '').trim()
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sinEsquema) && !/@example\.(com|org|net)$/i.test(sinEsquema)) {
+      return `mailto:${sinEsquema}`
+    }
+  }
+  return 'https://barberiacamilo.vercel.app'
+}
+
 let vapidListo = false
 function configurarVapid(): boolean {
   if (vapidListo) return true
   const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
   const priv = process.env.VAPID_PRIVATE_KEY
-  const subject = process.env.VAPID_SUBJECT || `mailto:${process.env.ADMIN_EMAIL || 'admin@example.com'}`
   if (!pub || !priv) return false
-  webpush.setVapidDetails(subject, pub, priv)
+  webpush.setVapidDetails(subjectVapid(), pub.trim(), priv.trim())
   vapidListo = true
   return true
 }
@@ -192,4 +214,14 @@ export async function notificarAdminListaEspera(datos: {
   } catch (e) {
     logger.error('[push-admin] No se pudo avisar la solicitud de lista de espera:', e)
   }
+}
+
+/** Aviso genérico (cancelación, reagendamiento, reseña...). Nunca lanza. */
+export async function notificarAdminEvento(datos: {
+  titulo: string
+  cuerpo: string
+  url: string
+  tag: string
+}): Promise<AdminPushResult> {
+  return enviarPushAdmin({ title: datos.titulo, body: datos.cuerpo, url: datos.url, tag: datos.tag })
 }

@@ -26,6 +26,7 @@ import type { Metadata, Viewport } from 'next'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { AdminNavbar } from '@/components/admin/AdminNavbar'
+import { startupImages } from '@/lib/splash'
 
 export const metadata: Metadata = {
   title: 'Panel Admin | BARBERÍA',
@@ -35,6 +36,7 @@ export const metadata: Metadata = {
     capable: true,
     title: 'Admin',
     statusBarStyle: 'black',
+    startupImage: startupImages('admin'),
   },
   icons: {
     icon: [

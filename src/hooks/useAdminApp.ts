@@ -114,9 +114,19 @@ export function useAdminApp() {
           const sub = await reg.pushManager.getSubscription()
           if (!montado) return
           if (sub) {
-            setAvisos('activo')
-            // Re-sincroniza por si la fila se perdió (otro login, base limpiada...)
-            void guardarSuscripcionAdmin(sub)
+            // Re-sincroniza por si la fila se perdió (otro login, base limpiada...).
+            // Antes el resultado se ignoraba: si el guardado fallaba, la app decía
+            // "avisos activos" pero el servidor no tenía este celular y no llegaba
+            // ningún aviso. Ahora, si falla estando con internet, se muestra el motivo.
+            const r = await guardarSuscripcionAdmin(sub)
+            if (!montado) return
+            if (r.ok || !navigator.onLine) {
+              setAvisos('activo')
+              if (r.ok) setError(null)
+            } else {
+              setAvisos('inactivo')
+              setError(`Este celular no quedó registrado para recibir avisos: ${r.error ?? 'error desconocido'}`)
+            }
           } else if (Notification.permission === 'granted') {
             // AUTO-REPARACIÓN: el permiso ya estaba concedido pero el celular
             // perdió la suscripción (iOS la da de baja si se reinstala la app o
