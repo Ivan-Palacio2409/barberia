@@ -2,14 +2,11 @@
 import Link from 'next/link'
 import {
   ArrowUpRight,
-  CalendarCheck,
   Clock,
-  Hourglass,
   Instagram,
   MapPin,
   MessageCircle,
   Phone,
-  Wallet,
 } from 'lucide-react'
 import { ROUTES } from '@/constants'
 import { getConfiguracionPublica, urlInstagram, urlTiktok } from '@/services/configuracion-publica'
@@ -29,14 +26,6 @@ const TELEFONO_POR_DEFECTO_VISIBLE = '+57 322 840 9423'
 const DIRECCION_POR_DEFECTO = 'Barrio el volante'
 
 const TITULO_COLUMNA = 'text-xs font-semibold uppercase tracking-[0.18em]'
-
-// Franja de beneficios — solo cosas que el sitio realmente ofrece.
-const BENEFICIOS = [
-  { icono: CalendarCheck, titulo: 'Reserva en línea', texto: 'Agenda tu cita en minutos, a cualquier hora.' },
-  { icono: MessageCircle, titulo: 'Atención por WhatsApp', texto: 'Resuelve dudas o ajusta tu cita directo con nosotros.' },
-  { icono: Hourglass, titulo: 'Lista de espera', texto: '¿Sin cupo? Anótate y te avisamos si se libera uno.' },
-  { icono: Wallet, titulo: 'Pagas en el local', texto: 'Sin pagos anticipados: pagas al terminar tu servicio.' },
-] as const
 
 function TikTokIcon({ size = 18 }: { size?: number }) {
   return (
@@ -107,30 +96,8 @@ export async function Footer() {
       />
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-14 lg:pt-20">
-        {/* ── Franja de beneficios ─────────────────────────── */}
-        <ul
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-2xl border"
-          style={{ borderColor: 'var(--pub-border-strong)', background: 'var(--pub-border-strong)' }}
-        >
-          {BENEFICIOS.map(({ icono: Icono, titulo, texto }) => (
-            <li
-              key={titulo}
-              className="flex items-start gap-4 p-5 sm:p-6"
-              style={{ background: 'linear-gradient(135deg, var(--pub-surface) 0%, var(--pub-bg-soft) 100%)' }}
-            >
-              <IconoContacto>
-                <Icono size={18} aria-hidden="true" />
-              </IconoContacto>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold" style={{ color: 'var(--pub-text)' }}>{titulo}</p>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--pub-text-muted)' }}>{texto}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-
         {/* ── Columnas principales ─────────────────────────── */}
-        <div className="mt-14 lg:mt-20 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-12 lg:gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 md:gap-12 lg:gap-8">
           {/* Marca */}
           <div className="space-y-6 lg:col-span-4">
             <Link href={ROUTES.home} className="inline-flex items-center gap-3" aria-label={`${nombre} — inicio`}>
@@ -246,7 +213,7 @@ export async function Footer() {
                     >
                       <dt style={{ color: 'var(--pub-text-muted)' }}>{h.dia}</dt>
                       <dd
-                        className="text-right font-medium"
+                        className="text-right font-medium leading-snug"
                         style={{ color: cerrado ? 'var(--pub-text-dim)' : 'var(--pub-text)' }}
                       >
                         {h.hora}
