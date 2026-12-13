@@ -48,7 +48,7 @@ export function construirEnlaceWhatsApp(
  */
 export function mensajeContactoWeb(nombreNegocio?: string | null): string {
   const negocio = nombreNegocio?.trim() || NOMBRE_NEGOCIO
-  return `Hola, te escribo desde la página web de ${negocio}. Quisiera agendar una cita o hacer una consulta. ¿Me puedes ayudar?`
+  return `Hola, te escribo desde la página web de ${negocio}. Me gustaría agendar una cita, ¿qué horarios tienen disponibles? ¡Gracias!`
 }
 
 // ── Formato de fecha / hora para los mensajes ────────────────
