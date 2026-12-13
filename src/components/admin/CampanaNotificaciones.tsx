@@ -2,7 +2,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import {
   getAlertasAdminClient,
   countAlertasAdminNoLeidasClient,
@@ -195,13 +194,6 @@ export function CampanaNotificaciones({ pendientesInicial }: CampanaNotificacion
         >
           <div className="px-4 py-3 border-b border-border flex items-center justify-between">
             <p className="text-sm font-semibold text-foreground">Notificaciones</p>
-            <Link
-              href="/admin/notificaciones"
-              onClick={() => setOpen(false)}
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              Ver todas
-            </Link>
           </div>
 
           {alertas.length === 0 ? (

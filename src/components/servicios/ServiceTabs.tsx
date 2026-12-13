@@ -1,3 +1,4 @@
+// src/components/servicios/ServiceTabs.tsx
 'use client'
 
 import { useState } from 'react'
@@ -162,7 +163,7 @@ export function ServiceTabs({ categorias }: Props) {
         >
           <div className="text-center sm:text-left">
             <p className="font-display text-lg font-semibold" style={{ color: 'var(--pub-text)' }}>
-              Lista para tu cita?
+              ¿Listo para tu cita?
             </p>
             <p className="text-sm mt-0.5" style={{ color: 'var(--pub-text-muted)' }}>
               Reserva en minutos, sin llamadas.

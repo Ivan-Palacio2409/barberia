@@ -1,6 +1,6 @@
+// src/app/(public)/resenas/page.tsx
 import { Suspense } from 'react'
 import type { Metadata } from 'next'
-import { createClient } from '@/lib/supabase/server'
 import { getResenasServer, getPromedioCalificacionServer } from '@/services/resenas-ssr'
 import { ResenasClientSection } from '@/components/resenas/ResenasClientSection'
 
@@ -12,28 +12,10 @@ export const metadata: Metadata = {
 // ISR: revalidar cada 5 minutos
 export const revalidate = 300
 
-async function getClienteId(): Promise<string | null> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) return null
-
-  const { data } = await supabase
-    .from('clientes')
-    .select('id')
-    .eq('auth_user_id', user.id)
-    .single()
-
-  return data?.id ?? null
-}
-
 export default async function ResenasPage() {
-  const [resenas, { promedio, total }, clienteId] = await Promise.all([
+  const [resenas, { promedio, total }] = await Promise.all([
     getResenasServer(),
     getPromedioCalificacionServer(),
-    getClienteId(),
   ])
 
   return (
@@ -71,7 +53,6 @@ export default async function ResenasPage() {
             resenasIniciales={resenas}
             promedio={promedio}
             total={total}
-            clienteId={clienteId}
           />
         </Suspense>
       </section>

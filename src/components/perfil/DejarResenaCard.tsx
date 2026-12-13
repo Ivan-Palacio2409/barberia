@@ -1,3 +1,4 @@
+// src/components/perfil/DejarResenaCard.tsx
 'use client'
 
 import { useState } from 'react'
@@ -13,10 +14,10 @@ import type { CitaConServicios } from '@/types'
 // Reemplaza el formulario que antes vivia en la seccion publica
 // de Reseñas (ver ResenasClientSection.tsx) y en el modal de
 // "Mis citas" (ver ModalResena.tsx, ya no se usa desde ahi). Se
-// muestra unicamente para citas completadas, con asistencia
-// confirmada por el cliente y dentro de las 24 horas siguientes
-// a esa confirmacion (ver getCitasPendientesDeResena en
-// services/resenas.ts) — pasado ese plazo, esta tarjeta deja de
+// muestra unicamente para citas completadas y dentro del plazo de
+// DIAS_LIMITE_RESENA dias despues de la cita (ver
+// getCitasPendientesDeResena en services/resenas.ts y
+// lib/citas/reglas.ts) — pasado ese plazo, esta tarjeta deja de
 // aparecer para esa cita.
 // ============================================================
 

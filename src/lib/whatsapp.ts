@@ -41,6 +41,16 @@ export function construirEnlaceWhatsApp(
   return `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`
 }
 
+/**
+ * Mensaje que ya sale escrito cuando un visitante toca el botón de
+ * WhatsApp del sitio: le llega a la administradora para que el
+ * cliente solo tenga que darle "Enviar".
+ */
+export function mensajeContactoWeb(nombreNegocio?: string | null): string {
+  const negocio = nombreNegocio?.trim() || NOMBRE_NEGOCIO
+  return `Hola, te escribo desde la página web de ${negocio}. Quisiera agendar una cita o hacer una consulta. ¿Me puedes ayudar?`
+}
+
 // ── Formato de fecha / hora para los mensajes ────────────────
 function fechaLarga(fechaISO: string): string {
   const d = new Date(`${fechaISO}T12:00:00`)

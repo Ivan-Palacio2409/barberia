@@ -247,6 +247,30 @@ export async function desbloquearFecha(id: string): Promise<boolean> {
   return res !== null
 }
 
+// ── Varios días a la vez ──────────────────────────────────────
+
+export interface ResultadoBloqueoLote {
+  bloqueados: DiaBloqueado[]
+  /** Cuántas de las fechas enviadas ya estaban bloqueadas. */
+  ya_bloqueados: number
+  /** Citas pendientes/confirmadas que ya existen en esos días (siguen vigentes). */
+  citas_afectadas: number
+}
+
+/** Bloquea todas las fechas dadas (YYYY-MM-DD) de una sola vez. */
+export async function bloquearFechas(
+  fechas: string[],
+  motivo?: string
+): Promise<ResultadoBloqueoLote | null> {
+  return llamarApiAdmin<ResultadoBloqueoLote>('/api/admin/dias-bloqueados/lote', 'POST', { fechas, motivo })
+}
+
+/** Reabre (desbloquea) todos los días dados (por id) de una sola vez. */
+export async function desbloquearFechas(ids: string[]): Promise<boolean> {
+  const res = await llamarApiAdmin<{ ok: boolean }>('/api/admin/dias-bloqueados/lote', 'DELETE', { ids })
+  return res !== null
+}
+
 // ── Horarios especiales ───────────────────────────────────────
 
 export async function getHorariosEspeciales(): Promise<HorarioEspecial[]> {

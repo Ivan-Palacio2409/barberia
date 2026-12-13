@@ -95,6 +95,9 @@ function ahoraEnMinutos(): number {
 export async function getFechasDisponibles(
   duracionMinutos: number,
   diasAdelante = 60,
+  // Al reagendar, la cita que se está moviendo NO debe contar como ocupada
+  // (si no, el cliente no podría elegir otra hora del mismo día).
+  excluirCitaId?: string,
 ): Promise<string[]> {
   const supabase = await crearClienteLectura()
 
@@ -129,12 +132,16 @@ export async function getFechasDisponibles(
       .select('fecha')
       .gte('fecha', hoyStr)
       .lte('fecha', hastaISO),
-    supabase
-      .from('citas')
-      .select('fecha, hora_inicio, hora_fin')
-      .gte('fecha', hoyStr)
-      .lte('fecha', hastaISO)
-      .not('estado', 'eq', 'cancelada'),
+    (() => {
+      let q = supabase
+        .from('citas')
+        .select('fecha, hora_inicio, hora_fin')
+        .gte('fecha', hoyStr)
+        .lte('fecha', hastaISO)
+        .not('estado', 'eq', 'cancelada')
+      if (excluirCitaId) q = q.neq('id', excluirCitaId)
+      return q
+    })(),
     supabase
       .from('configuracion_negocio')
       .select('tiempo_descanso_min')
@@ -235,6 +242,8 @@ export interface Slot {
 export async function getSlotsDisponibles(
   fecha: string,
   duracionMinutos: number,
+  // Al reagendar, la cita que se está moviendo NO cuenta como ocupada.
+  excluirCitaId?: string,
 ): Promise<Slot[]> {
   const supabase = await crearClienteLectura()
 
@@ -269,11 +278,15 @@ export async function getSlotsDisponibles(
       .from('dias_bloqueados')
       .select('fecha')
       .eq('fecha', fecha),
-    supabase
-      .from('citas')
-      .select('hora_inicio, hora_fin')
-      .eq('fecha', fecha)
-      .not('estado', 'eq', 'cancelada'),
+    (() => {
+      let q = supabase
+        .from('citas')
+        .select('hora_inicio, hora_fin')
+        .eq('fecha', fecha)
+        .not('estado', 'eq', 'cancelada')
+      if (excluirCitaId) q = q.neq('id', excluirCitaId)
+      return q
+    })(),
     supabase
       .from('configuracion_negocio')
       .select('tiempo_descanso_min')

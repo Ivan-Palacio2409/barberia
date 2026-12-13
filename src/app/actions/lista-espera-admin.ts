@@ -43,7 +43,6 @@ export async function actionConvertirListaEspera(
 
   revalidatePath('/admin/lista-espera')
   revalidatePath('/admin/calendario')
-  revalidatePath('/admin/notificaciones')
   revalidatePath('/admin')
   return { cita: result.cita }
 }

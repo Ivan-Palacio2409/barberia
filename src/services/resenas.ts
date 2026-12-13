@@ -1,7 +1,10 @@
+// src/services/resenas.ts
 import { avisarAdminPush } from '@/lib/push/avisar-admin'
 import { createClient } from '@/lib/supabase/client'
 import type { Resena, CitaConServicios } from '@/types'
 import { logger } from '@/lib/logger'
+import { hoyISO, sumarDias } from '@/lib/date-utils'
+import { DIAS_LIMITE_RESENA, dentroPlazoResena } from '@/lib/citas/reglas'
 
 // ============================================================
 // SERVICIO: resenas — Fase 15
@@ -145,17 +148,19 @@ export async function getResenasCliente(clienteId: string): Promise<Resena[]> {
 
 // ============================================================
 // getCitasPendientesDeResena — Ajuste solicitado:
-// Devuelve las citas del cliente que ya se pueden reseñar desde
-// el perfil (Mis reseñas): completadas, con asistencia
-// confirmada (asistio = true) y dentro de las 24 horas
-// siguientes a esa confirmacion. Si ya paso ese plazo, o ya
-// tienen una reseña, no se incluyen — la ventana se cierra sola,
-// tanto aca como en el aviso de "Mis citas" (ver CitaCard.tsx).
+// Devuelve las citas del cliente que todavía se pueden reseñar
+// desde el perfil (Mis reseñas): completadas (que no sean "No
+// asistió") y dentro del plazo de DIAS_LIMITE_RESENA días después
+// de que terminó la cita (ver src/lib/citas/reglas.ts). Pasado el
+// plazo, o si ya tienen una reseña, no se incluyen: la reseña
+// "caduca" sola, igual que en "Mis citas" (ver CitaCard.tsx).
 // ============================================================
 export async function getCitasPendientesDeResena(clienteId: string): Promise<CitaConServicios[]> {
   const supabase = createClient()
 
-  const haceVeinticuatroHoras = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  // Se pide un día de margen; el corte exacto (a la hora) se hace abajo
+  // con dentroPlazoResena().
+  const desde = sumarDias(hoyISO(), -(DIAS_LIMITE_RESENA + 1))
 
   const { data, error } = await supabase
     .from('citas')
@@ -165,16 +170,19 @@ export async function getCitasPendientesDeResena(clienteId: string): Promise<Cit
     `)
     .eq('cliente_id', clienteId)
     .eq('estado', 'completada')
-    .eq('asistio', true)
-    .gte('asistencia_confirmada_at', haceVeinticuatroHoras)
-    .order('asistencia_confirmada_at', { ascending: false })
+    .or('asistio.is.null,asistio.eq.true')
+    .gte('fecha', desde)
+    .order('fecha', { ascending: false })
+    .order('hora_inicio', { ascending: false })
 
   if (error) {
     logger.error('Error al obtener citas pendientes de reseña:', error.message)
     return []
   }
 
-  const citas = (data ?? []) as CitaConServicios[]
+  const citas = ((data ?? []) as CitaConServicios[]).filter((c) =>
+    dentroPlazoResena(c.fecha, c.hora_fin),
+  )
   if (citas.length === 0) return []
 
   // Descartar las que ya tienen una reseña

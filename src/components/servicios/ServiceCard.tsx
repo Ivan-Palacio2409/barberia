@@ -1,3 +1,4 @@
+// src/components/servicios/ServiceCard.tsx
 import type { Servicio } from '@/types'
 
 function formatPrice(precio: number) {
@@ -86,7 +87,7 @@ export function ServiceCard({ servicio: s, popular = false }: Props) {
             className="block text-[11px] font-semibold uppercase tracking-widest"
             style={{ color: 'var(--pub-text-muted)' }}
           >
-            Inversión
+            Valor
           </span>
           <span className="font-display text-lg" style={{ color: 'var(--pub-gold-strong)' }}>
             {formatPrice(s.precio)}

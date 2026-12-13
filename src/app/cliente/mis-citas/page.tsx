@@ -1,3 +1,4 @@
+// src/app/cliente/mis-citas/page.tsx
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
@@ -9,7 +10,7 @@ import { ModalReagendar } from '@/components/mis-citas/ModalReagendar'
 import { ModalCancelar } from '@/components/mis-citas/ModalCancelar'
 import { PageLoader } from '@/components/shared/LoadingSpinner'
 import { useMisCitasRealtime } from '@/hooks/useMisCitasRealtime'
-import { hoyISO } from '@/lib/date-utils'
+import { actionAutocompletarCitasVencidas } from '@/app/actions/autocompletar-citas'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { CitaConServicios } from '@/types'
@@ -77,6 +78,8 @@ export default function MisCitasPage() {
     setLoadingCitas(true)
     setError(null)
     try {
+      // Las citas cuya hora ya pasó quedan como "Completada" antes de listarlas.
+      await actionAutocompletarCitasVencidas().catch(() => undefined)
       const data = await getCitasByCliente(clienteId)
       setCitas(data)
     } catch {
@@ -135,15 +138,17 @@ export default function MisCitasPage() {
   })
 
   // ── Filtrar citas por tab ────────────────────────────────────
-  const hoy = hoyISO()
+  // Una cita agendada cuya hora de fin ya pasó deja de ser "próxima" y
+  // pasa al historial (ahí aparece como Completada, y el cliente puede
+  // cambiarla a "No asistí").
+  const yaTermino = (c: CitaConServicios) =>
+    new Date(`${c.fecha}T${c.hora_fin}`).getTime() < Date.now()
 
   const citasProximas = citas.filter(
-    (c) => c.fecha >= hoy && (c.estado === 'pendiente' || c.estado === 'confirmada')
+    (c) => (c.estado === 'pendiente' || c.estado === 'confirmada') && !yaTermino(c)
   )
 
-  const citasHistorial = citas.filter(
-    (c) => c.estado === 'completada' || c.estado === 'cancelada' || c.fecha < hoy
-  )
+  const citasHistorial = citas.filter((c) => !citasProximas.includes(c))
 
   const citasMostradas = tab === 'proximas' ? citasProximas : citasHistorial
 
@@ -245,6 +250,7 @@ export default function MisCitasPage() {
                   clienteId={clienteId ?? undefined}
                   onReagendar={(c) => setCitaReagendar(c)}
                   onCancelar={(c) => setCitaCancelar(c)}
+                  onAsistenciaActualizada={cargarCitas}
                 />
               </div>
             ))}

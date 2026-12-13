@@ -1,16 +1,17 @@
+// src/components/resenas/ResenasClientSection.tsx
 'use client'
 
 import { useState } from 'react'
 import type { Resena } from '@/types'
 import { ResenaCard } from './ResenaCard'
-import { SugerenciaForm } from './SugerenciaForm'
 import { PromedioResenas } from './PromedioResenas'
 
 interface ResenasClientSectionProps {
   resenasIniciales: Resena[]
   promedio: number
   total: number
-  clienteId: string | null
+  /** Ya no se usa (se quitó el formulario de sugerencias). Opcional para no romper a quien lo pasa. */
+  clienteId?: string | null
 }
 
 // ============================================================
@@ -20,6 +21,7 @@ interface ResenasClientSectionProps {
 // en el perfil, justo despues de confirmar asistencia a la cita
 // (ver CitaCard.tsx y DejarResenaCard.tsx). Esta pagina solo debe
 // mostrar las reseñas que los clientes ya dejaron.
+// Tambien se quito el formulario "Enviar sugerencia".
 // ============================================================
 
 const POR_PAGINA = 6
@@ -28,7 +30,6 @@ export function ResenasClientSection({
   resenasIniciales,
   promedio,
   total: totalInicial,
-  clienteId,
 }: ResenasClientSectionProps) {
   const [resenas] = useState<Resena[]>(resenasIniciales)
   const [totalLocal] = useState(totalInicial)
@@ -44,20 +45,6 @@ export function ResenasClientSection({
       <div className="bg-[var(--pub-surface)] rounded-2xl border border-[var(--pub-gold)]/20">
         <PromedioResenas promedio={promedioLocal} total={totalLocal} />
       </div>
-
-      {/* Sugerencias — solo para clientes autenticados. Las reseñas
-         se dejan desde el perfil, no aqui. */}
-      {clienteId && (
-        <div>
-          <h2
-            className="text-sm font-semibold text-[var(--pub-text)] mb-3"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            Enviar sugerencia
-          </h2>
-          <SugerenciaForm clienteId={clienteId} />
-        </div>
-      )}
 
       {/* Lista de reseñas */}
       <div>

@@ -38,51 +38,11 @@ export async function getCitasByCliente(clienteId: string): Promise<CitaConServi
 }
 
 // ── Reagendar cita ───────────────────────────────────────────
-// Valida que la cita pertenezca al cliente antes de actualizar.
-export async function reagendarCita(
-  citaId: string,
-  clienteId: string,
-  nuevaFecha: string,
-  nuevaHoraInicio: string,
-  nuevaHoraFin: string
-): Promise<void> {
-  const supabase = createClient()
-
-  // Verificar propiedad (segunda capa de seguridad; RLS es la primera)
-  const { data: cita, error: fetchError } = await supabase
-    .from('citas')
-    .select('id, cliente_id, estado')
-    .eq('id', citaId)
-    .eq('cliente_id', clienteId)
-    .maybeSingle()
-
-  if (fetchError || !cita) {
-    throw new Error('No tienes permiso para reagendar esta cita.')
-  }
-
-  if (cita.estado === 'cancelada' || cita.estado === 'completada') {
-    throw new Error('No se puede reagendar una cita cancelada o completada.')
-  }
-
-  const { error: updateError } = await supabase
-    .from('citas')
-    .update({
-      fecha: nuevaFecha,
-      hora_inicio: nuevaHoraInicio,
-      hora_fin: nuevaHoraFin,
-      // Reagendar mantiene la cita confirmada: ni el cliente ni el admin
-      // deben volver a confirmarla (antes quedaba en 'pendiente').
-      estado: 'confirmada' as EstadoCita,
-    })
-    .eq('id', citaId)
-    .eq('cliente_id', clienteId)
-
-  if (updateError) throw new Error(updateError.message)
-
-  // Insertar notificación de reagendamiento
-  await insertarNotificacion(citaId, clienteId, 'reagendamiento_cita', 'whatsapp')
-  avisarAdminPush('cita_reagendada', citaId)
-}
+// Ya NO se hace desde acá. Reagendar pasa por las acciones del servidor
+// de src/app/actions/reagendar-cita.ts, que aplican la regla de las
+// 12 horas, validan que el horario siga libre y ven la propia cita como
+// no ocupada. (Antes esta función actualizaba la cita directo desde el
+// navegador, sin ninguna de esas validaciones.)
 
 // ── Cancelar cita ────────────────────────────────────────────
 export async function cancelarCita(citaId: string, clienteId: string): Promise<void> {
@@ -122,18 +82,10 @@ export async function cancelarCita(citaId: string, clienteId: string): Promise<v
   avisarAdminPush('cita_cancelada', citaId)
 }
 
-// ── Obtener horarios disponibles para una fecha y duración ───
-export async function getHorariosDisponibles(
-  fecha: string,
-  duracionMinutos: number
-): Promise<string[]> {
-  const res = await fetch(
-    `/api/disponibilidad?fecha=${fecha}&duracion=${duracionMinutos}`
-  )
-  if (!res.ok) return []
-  const data = await res.json()
-  return Array.isArray(data) ? data : (data.horarios ?? [])
-}
+// NOTA: getHorariosDisponibles() se eliminó. Llamaba a /api/disponibilidad,
+// que devuelve FECHAS disponibles (no horas), y por eso el modal de reagendar
+// mostraba fechas como si fueran horarios. Las horas libres de un día salen
+// ahora de accionHorasParaReagendar() (src/app/actions/reagendar-cita.ts).
 
 // ── Helper: insertar notificación ───────────────────────────
 async function insertarNotificacion(

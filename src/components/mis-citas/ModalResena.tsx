@@ -1,8 +1,10 @@
+// src/components/mis-citas/ModalResena.tsx
 'use client'
 
 import { useState } from 'react'
 import { crearResena } from '@/services/resenas'
 import { cn } from '@/lib/utils'
+import { DIAS_LIMITE_RESENA, dentroPlazoResena } from '@/lib/citas/reglas'
 import type { CitaConServicios } from '@/types'
 
 // ============================================================
@@ -10,6 +12,9 @@ import type { CitaConServicios } from '@/types'
 // Modal para que el cliente deje una resena de una cita
 // completada. Incluye selector de estrellas interactivo,
 // textarea de comentario y manejo de error/exito.
+//
+// La reseña caduca: solo se puede enviar hasta DIAS_LIMITE_RESENA
+// días después de la cita (se valida acá y en la base de datos).
 // ============================================================
 
 interface ModalResenaProps {
@@ -41,7 +46,7 @@ function SelectorEstrellas({
 
   return (
     <div className="flex flex-col items-center gap-2">
-      <div className="flex items-center gap-1" role="group" aria-label="Puntuacion">
+      <div className="flex items-center gap-1" role="group" aria-label="Puntuación">
         {[1, 2, 3, 4, 5].map((n) => {
           const activa = n <= (hover || valor)
           return (
@@ -76,7 +81,7 @@ function SelectorEstrellas({
         })}
       </div>
       <p className="text-sm font-medium" style={{ color: '#292421', minHeight: '1.25rem' }}>
-        {hover ? LABELS[hover] : valor ? LABELS[valor] : 'Selecciona una puntuacion'}
+        {hover ? LABELS[hover] : valor ? LABELS[valor] : 'Selecciona una puntuación'}
       </p>
     </div>
   )
@@ -96,7 +101,11 @@ export function ModalResena({ cita, clienteId, onClose, onSuccess }: ModalResena
 
   const handleSubmit = async () => {
     if (puntuacion === 0) {
-      setError('Selecciona una puntuacion antes de enviar.')
+      setError('Selecciona una puntuación antes de enviar.')
+      return
+    }
+    if (!dentroPlazoResena(cita.fecha, cita.hora_fin)) {
+      setError(`El plazo para dejar la reseña de esta cita venció (solo se puede hasta ${DIAS_LIMITE_RESENA} días después de la cita).`)
       return
     }
     setEnviando(true)
@@ -112,10 +121,14 @@ export function ModalResena({ cita, clienteId, onClose, onSuccess }: ModalResena
       onSuccess()
     } catch (e) {
       const code = typeof e === 'object' && e !== null && 'code' in e ? (e as { code?: string }).code : undefined
+      const message = typeof e === 'object' && e !== null && 'message' in e ? String((e as { message?: unknown }).message ?? '') : ''
       if (code === '23505') {
-        setError('Ya dejaste una resena para esta cita.')
+        setError('Ya dejaste una reseña para esta cita.')
+      } else if (message.toLowerCase().includes('plazo')) {
+        // La base de datos rechazó la reseña por estar fuera del plazo.
+        setError(`El plazo para dejar la reseña de esta cita venció (solo se puede hasta ${DIAS_LIMITE_RESENA} días después de la cita).`)
       } else {
-        setError('No se pudo enviar la resena. Intenta de nuevo.')
+        setError('No se pudo enviar la reseña. Intenta de nuevo.')
       }
     } finally {
       setEnviando(false)
@@ -133,7 +146,7 @@ export function ModalResena({ cita, clienteId, onClose, onSuccess }: ModalResena
         <div className="flex items-center justify-between px-6 pt-6 pb-4">
           <div>
             <h2 className="font-display text-lg font-semibold text-foreground">
-              Dejar resena
+              Dejar reseña
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
               {formatearFecha(cita.fecha)} — {nombreServicio}
@@ -204,7 +217,7 @@ export function ModalResena({ cita, clienteId, onClose, onSuccess }: ModalResena
               className="flex-1 rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-50"
               style={{ background: puntuacion > 0 ? '#292421' : undefined, backgroundColor: puntuacion === 0 ? '#e5e7eb' : undefined }}
             >
-              {enviando ? 'Enviando...' : 'Enviar resena'}
+              {enviando ? 'Enviando...' : 'Enviar reseña'}
             </button>
           </div>
         </div>

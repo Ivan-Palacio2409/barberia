@@ -1,3 +1,4 @@
+// src/components/perfil/MisResenas.tsx
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -12,11 +13,9 @@ import type { Resena, CitaConServicios } from '@/types'
 //
 // Ajuste solicitado: ademas de la lista, ahora tambien muestra
 // (arriba de todo) la tarjeta "Deja tu reseña" para cualquier
-// cita completada que el cliente confirmo como asistida y que
-// aun este dentro de las 24 horas siguientes a esa confirmacion
-// — ver DejarResenaCard.tsx y getCitasPendientesDeResena(). Esto
-// aplica tanto si llega aca desde el aviso de "Mis citas" como si
-// entra directo al perfil.
+// cita completada que aun este dentro del plazo para reseñar
+// (DIAS_LIMITE_RESENA dias despues de la cita) — ver
+// DejarResenaCard.tsx y getCitasPendientesDeResena().
 // ============================================================
 
 interface MisResenasProps {
@@ -121,8 +120,7 @@ export function MisResenas({ clienteId }: MisResenasProps) {
 
   return (
     <div className="space-y-3">
-      {/* Citas pendientes de reseña — dentro de las 24h posteriores
-         a confirmar asistencia */}
+      {/* Citas pendientes de reseña — dentro del plazo de caducidad */}
       {pendientes.map((cita) => (
         <DejarResenaCard
           key={cita.id}

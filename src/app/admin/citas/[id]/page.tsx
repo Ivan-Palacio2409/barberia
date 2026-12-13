@@ -1,14 +1,20 @@
+// src/app/admin/citas/[id]/page.tsx
 // ============================================================
 // src/app/admin/citas/[id]/page.tsx — Fase 19
 // Detalle de cita: datos del cliente, servicios + duración,
 // badge de estado, imágenes de referencia (signed URLs),
-// historial del cliente, pagos registrados y acciones:
-// Confirmar / Completar / Reagendar / Cancelar / Registrar pago.
+// comentarios del cliente, historial del cliente y acciones:
+// Confirmar / Completar / Reagendar / Cancelar.
+//
+// CORRECCION: los datos se leen con las variantes SSR
+// (services/citas-ssr.ts). Antes se usaba el cliente de navegador
+// desde este Server Component, no llegaba la sesión y siempre
+// terminaba en "Página no encontrada".
 // ============================================================
 
 import { notFound } from 'next/navigation'
-import { getCitaById } from '@/services/citas'
-import { getHistorialCliente } from '@/services/clientes'
+import { getCitaDetalleAdmin, getHistorialClienteSSR } from '@/services/citas-ssr'
+import { autocompletarCitasVencidas } from '@/services/agenda-admin'
 import { DetalleCitaShell } from '@/components/admin/citas/DetalleCitaShell'
 
 interface Props {
@@ -17,20 +23,30 @@ interface Props {
 
 export async function generateMetadata({ params }: Props) {
   const { id } = await params
-  const cita = await getCitaById(id)
+  const detalle = await getCitaDetalleAdmin(id)
   return {
-    title: cita
-      ? `Cita ${cita.fecha} | Admin BARBERÍA`
+    title: detalle
+      ? `Cita ${detalle.cita.fecha} | Admin BARBERÍA`
       : 'Detalle de cita | Admin BARBERÍA',
   }
 }
 
 export default async function DetalleCitaPage({ params }: Props) {
   const { id } = await params
-  const cita = await getCitaById(id)
-  if (!cita) notFound()
 
-  const historial = await getHistorialCliente(cita.cliente_id)
+  // Las citas cuya hora ya pasó quedan como "completada" antes de pintar.
+  await autocompletarCitasVencidas()
 
-  return <DetalleCitaShell cita={cita} historial={historial} />
+  const detalle = await getCitaDetalleAdmin(id)
+  if (!detalle) notFound()
+
+  const historial = await getHistorialClienteSSR(detalle.cita.cliente_id)
+
+  return (
+    <DetalleCitaShell
+      cita={detalle.cita}
+      historial={historial}
+      imagenes={detalle.imagenes}
+    />
+  )
 }

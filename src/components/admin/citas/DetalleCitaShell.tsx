@@ -1,3 +1,4 @@
+// src/components/admin/citas/DetalleCitaShell.tsx
 'use client'
 
 import { useState, useTransition } from 'react'
@@ -20,6 +21,8 @@ import { useConfirm } from '@/components/shared/ConfirmDialog'
 interface Props {
   cita: Cita
   historial: Cita[]
+  /** id de estilos_referencia -> URL firmada (se generan en el servidor) */
+  imagenes?: Record<string, string>
 }
 
 type TabDetalle = 'cita' | 'historial'
@@ -60,7 +63,7 @@ function duracionTexto(inicio: string, fin: string): string {
   return m > 0 ? `${h}h ${m}min` : `${h}h`
 }
 
-export function DetalleCitaShell({ cita, historial }: Props) {
+export function DetalleCitaShell({ cita, historial, imagenes }: Props) {
   const router = useRouter()
   const [tab, setTab] = useState<TabDetalle>('cita')
   const [modalReagendar, setModalReagendar] = useState(false)
@@ -238,20 +241,24 @@ export function DetalleCitaShell({ cita, historial }: Props) {
               )}
             </div>
 
-            {/* Notas */}
-            {cita.notas && (
-              <div className="bg-card rounded-xl border border-border p-5">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-2">Notas</h2>
-                <p className="text-sm text-foreground whitespace-pre-wrap">{cita.notas}</p>
-              </div>
-            )}
+            {/* Comentarios del cliente */}
+            <div className="bg-card rounded-xl border border-border p-5">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+                Comentarios del cliente
+              </h2>
+              {cita.notas?.trim() ? (
+                <p className="text-sm text-foreground whitespace-pre-wrap break-words">{cita.notas}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground">El cliente no dejó comentarios.</p>
+              )}
+            </div>
 
             {/* Imagenes de referencia */}
             <div className="bg-card rounded-xl border border-border p-5">
               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground mb-3">
-                Imagenes de referencia ({(cita.estilos_referencia ?? []).length})
+                Imágenes de referencia ({(cita.estilos_referencia ?? []).length})
               </h2>
-              <GaleriaReferencia estilos={cita.estilos_referencia ?? []} />
+              <GaleriaReferencia estilos={cita.estilos_referencia ?? []} urlsIniciales={imagenes} />
             </div>
           </div>
 

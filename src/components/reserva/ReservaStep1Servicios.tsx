@@ -1,3 +1,4 @@
+// src/components/reserva/ReservaStep1Servicios.tsx
 'use client'
 
 import { useEffect, useState } from 'react'
@@ -220,7 +221,7 @@ export function ReservaStep1Servicios({ categorias, onNext }: Props) {
                     </div>
                     <div className="text-right">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.15em] mb-1" style={{ color: 'var(--pub-text-dim)' }}>
-                        Inversión
+                        Valor
                       </p>
                       <p className="font-display text-lg" style={{ color: 'var(--pub-gold-strong)' }}>
                         {formatPrice(s.precio)}

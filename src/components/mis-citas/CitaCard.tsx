@@ -1,35 +1,38 @@
+// src/components/mis-citas/CitaCard.tsx
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { citaYaTieneResena } from '@/services/resenas'
 import { marcarAsistencia } from '@/services/citas'
+import { ModalResena } from './ModalResena'
+import {
+  DIAS_LIMITE_RESENA,
+  HORAS_MIN_PARA_REAGENDAR,
+  dentroPlazoResena,
+  limiteResenaLegible,
+  puedeReagendarCita,
+} from '@/lib/citas/reglas'
 import type { CitaConServicios, EstadoCita } from '@/types'
 
 // ============================================================
 // CitaCard.tsx — Fase 26 (+ flujo de asistencia post-cita)
-// Ajuste solicitado: ya no se deja la reseña directamente en
-// "Mis citas". Cuando el cliente confirma "Sí asistí" (o al
-// recargar dentro de las 24 horas siguientes), aparece aca un
-// mensaje "¿Quieres dejar tu reseña?":
-//   - "Sí"  -> lo manda a Perfil > Mis reseñas, donde aparece el
-//              formulario de reseña para esta cita.
-//   - "No"  -> el mensaje desaparece (se recuerda en este
-//              dispositivo con localStorage, por cita).
-// Si no responde nada, el mensaje se mantiene 24 horas desde que
-// confirmo asistencia; pasado ese tiempo desaparece solo (y con
-// el la posibilidad de dejar la reseña, tanto aca como en el
-// perfil — ver DejarResenaCard.tsx en /cliente/perfil).
+//
+// Reseñas (ajuste solicitado):
+//  - En el historial, al tocar una cita COMPLETADA se abre un panel
+//    con la opción "Dejar reseña".
+//  - La reseña tiene caducidad: solo se puede dejar hasta
+//    DIAS_LIMITE_RESENA días después de que terminó la cita (ver
+//    src/lib/citas/reglas.ts). Pasado ese plazo el panel solo avisa
+//    que ya venció. La base de datos repite la regla (migración 045).
+//  - Una cita ya reseñada no se puede volver a reseñar.
+//
+// Reagendar (ajuste solicitado):
+//  - Solo se puede hasta HORAS_MIN_PARA_REAGENDAR (12) horas antes de
+//    la cita; con menos tiempo el botón queda desactivado.
 // ============================================================
-
-const VEINTICUATRO_HORAS_MS = 24 * 60 * 60 * 1000
-
-function claveDescarte(citaId: string) {
-  return `resena_prompt_descartado:${citaId}`
-}
 
 const ESTADO_CONFIG: Record<
   EstadoCita,
@@ -106,6 +109,8 @@ interface CitaCardProps {
   clienteId?: string          // necesario para confirmar asistencia
   onReagendar: (cita: CitaConServicios) => void
   onCancelar: (cita: CitaConServicios) => void
+  /** Se llama después de registrar asistencia, para recargar la lista. */
+  onAsistenciaActualizada?: () => void
 }
 
 // ── Utilidades de formato ────────────────────────────────────
@@ -128,17 +133,26 @@ function formatearPrecio(precio?: number): string {
 }
 
 // ── Componente principal ─────────────────────────────────────
-export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardProps) {
-  const router = useRouter()
+export function CitaCard({ cita, clienteId, onReagendar, onCancelar, onAsistenciaActualizada }: CitaCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [yaReseno, setYaReseno] = useState<boolean | null>(null)
-  const [promptDescartado, setPromptDescartado] = useState(false)
+  const [panelResenaAbierto, setPanelResenaAbierto] = useState(false)
+  const [modalResenaAbierto, setModalResenaAbierto] = useState(false)
 
-  const config = ESTADO_CONFIG[cita.estado]
   const finPaso = new Date(`${cita.fecha}T${cita.hora_fin}`).getTime() < Date.now()
-  const esActiva = (cita.estado === 'pendiente' || cita.estado === 'confirmada') && !finPaso
-  const necesitaAsistencia = (cita.estado === 'pendiente' || cita.estado === 'confirmada') && finPaso
+  const estaAbierta = cita.estado === 'pendiente' || cita.estado === 'confirmada'
+  const esActiva = estaAbierta && !finPaso
+  // Una cita agendada cuya hora ya pasó se ve como "Completada" (en la base
+  // de datos se actualiza sola, esto solo evita ver "Confirmada" mientras tanto).
+  const estadoVisible: EstadoCita = estaAbierta && finPaso ? 'completada' : cita.estado
+  const config = ESTADO_CONFIG[estadoVisible]
   const esCompletada = cita.estado === 'completada'
+  // Ya pasó la hora y nadie confirmó si el cliente fue: puede responder
+  // "Sí asistí" o "No asistí".
+  const necesitaAsistencia =
+    finPaso && (estaAbierta || (cita.estado === 'completada' && cita.asistio == null))
+  // Marcada como "No asistió": puede corregirlo si fue un error.
+  const puedeCorregirAsistencia = cita.estado === 'no_asistio'
   const [confirmandoAsistencia, setConfirmandoAsistencia] = useState(false)
   const [asistenciaEnviada, setAsistenciaEnviada] = useState(false)
 
@@ -147,7 +161,10 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
     setConfirmandoAsistencia(true)
     const resultado = await marcarAsistencia(cita.id, clienteId, asistio, 'cliente')
     setConfirmandoAsistencia(false)
-    if (resultado) setAsistenciaEnviada(true)
+    if (resultado) {
+      setAsistenciaEnviada(true)
+      onAsistenciaActualizada?.()
+    }
   }
 
   const servicios = cita.cita_servicios?.map((cs) => cs.servicio) ?? []
@@ -158,37 +175,13 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
     citaYaTieneResena(cita.id).then(setYaReseno)
   }, [cita.id, esCompletada])
 
-  // Recordar si el cliente ya cerro el mensaje "¿Quieres dejar tu
-  // reseña?" en este dispositivo, para no volver a mostrarlo.
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    setPromptDescartado(window.localStorage.getItem(claveDescarte(cita.id)) === '1')
-  }, [cita.id])
+  // ── Reseña con caducidad ────────────────────────────────────
+  // Solo citas completadas; el plazo corre desde que terminó la cita.
+  const dentroPlazo = dentroPlazoResena(cita.fecha, cita.hora_fin)
+  const puedeDejarResena = esCompletada && yaReseno === false && dentroPlazo
 
-  function descartarPrompt() {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(claveDescarte(cita.id), '1')
-    }
-    setPromptDescartado(true)
-  }
-
-  function irADejarResena() {
-    router.push('/cliente/perfil?tab=resenas')
-  }
-
-  // Ventana de 24 horas desde que se confirmo la asistencia —
-  // pasado ese tiempo, ya no se puede dejar reseña ni aca ni en
-  // el perfil (ver misma logica en DejarResenaCard.tsx).
-  const dentroVentanaResena = cita.asistencia_confirmada_at
-    ? Date.now() - new Date(cita.asistencia_confirmada_at).getTime() < VEINTICUATRO_HORAS_MS
-    : false
-
-  const mostrarPromptResena =
-    esCompletada &&
-    cita.asistio === true &&
-    yaReseno === false &&
-    dentroVentanaResena &&
-    !promptDescartado
+  // ── Reagendar: solo hasta 12 horas antes ────────────────────
+  const reagendarPermitido = puedeReagendarCita(cita.fecha, cita.hora_inicio)
 
   return (
     <>
@@ -198,8 +191,27 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
           cita.estado === 'cancelada' && 'opacity-70'
         )}
       >
-        {/* Cabecera */}
-        <div className="flex items-start justify-between gap-4 p-5 sm:p-6">
+        {/* Cabecera — en citas completadas se puede tocar para dejar la reseña */}
+        <div
+          className={cn(
+            'flex items-start justify-between gap-4 p-5 sm:p-6',
+            esCompletada && 'cursor-pointer select-none'
+          )}
+          {...(esCompletada
+            ? {
+                role: 'button',
+                tabIndex: 0,
+                'aria-expanded': panelResenaAbierto,
+                onClick: () => setPanelResenaAbierto((v) => !v),
+                onKeyDown: (e: React.KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setPanelResenaAbierto((v) => !v)
+                  }
+                },
+              }
+            : {})}
+        >
           <div className="flex flex-col gap-2 min-w-0">
             {/* Fecha y hora */}
             <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
@@ -231,6 +243,14 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
                 {formatearPrecio(cita.precio_total)}
               </p>
             )}
+
+            {/* Pista para dejar reseña (solo si todavía se puede) */}
+            {puedeDejarResena && !panelResenaAbierto && (
+              <p className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+                <StarIcon />
+                Toca para dejar tu reseña
+              </p>
+            )}
           </div>
 
           {/* Badge de estado */}
@@ -238,6 +258,42 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
             <Badge variant={config.variant}>{config.label}</Badge>
           </div>
         </div>
+
+        {/* Panel de reseña — al tocar una cita completada */}
+        {esCompletada && panelResenaAbierto && (
+          <div className="border-t border-border px-5 py-4 sm:px-6">
+            {yaReseno === null ? (
+              <p className="text-sm text-muted-foreground">Cargando...</p>
+            ) : yaReseno ? (
+              <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                <StarIcon filled />
+                Ya dejaste tu reseña de esta cita. ¡Gracias!
+              </p>
+            ) : dentroPlazo ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm text-muted-foreground">
+                  Cuéntanos cómo te fue. Puedes dejar tu reseña hasta el{' '}
+                  <span className="font-medium text-foreground">
+                    {limiteResenaLegible(cita.fecha, cita.hora_fin)}
+                  </span>.
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => setModalResenaAbierto(true)}
+                  className="h-8 shrink-0 gap-1.5 text-xs"
+                >
+                  <StarIcon />
+                  Dejar reseña
+                </Button>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                El plazo para dejar la reseña de esta cita ya venció (solo se puede hasta{' '}
+                {DIAS_LIMITE_RESENA} días después de la cita).
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Detalle expandible */}
         {expanded && servicios.length > 1 && (
@@ -277,33 +333,6 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
           {servicios.length <= 1 && <span />}
 
           <div className="flex items-center gap-2">
-            {/* Prompt: ¿Quieres dejar tu reseña? — aparece justo
-               despues de confirmar asistencia, y se mantiene por
-               24 horas si no se responde. */}
-            {mostrarPromptResena && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs text-muted-foreground mr-0.5 hidden sm:inline">
-                  ¿Quieres dejar tu reseña?
-                </span>
-                <Button
-                  size="sm"
-                  onClick={irADejarResena}
-                  className="h-7 gap-1 text-xs bg-primary hover:bg-primary/90 text-primary-foreground"
-                >
-                  <StarIcon />
-                  Sí
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={descartarPrompt}
-                  className="h-7 text-xs border-border/70 bg-card text-foreground hover:bg-muted/40"
-                >
-                  No
-                </Button>
-              </div>
-            )}
-
             {/* Badge: ya reseno */}
             {esCompletada && yaReseno === true && (
               <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -339,6 +368,22 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
               <span className="text-xs text-muted-foreground">¡Gracias! Actualizando...</span>
             )}
 
+            {/* Corregir un "No asistió" marcado por error */}
+            {puedeCorregirAsistencia && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground mr-1 hidden sm:inline">¿Fue un error?</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => confirmarAsistencia(true)}
+                  disabled={confirmandoAsistencia}
+                  className="h-8 gap-1.5 text-xs border-border/70 bg-card text-foreground hover:bg-muted/40"
+                >
+                  Sí asistí
+                </Button>
+              </div>
+            )}
+
             {/* Botones de accion (solo citas activas y antes de su hora) */}
             {esActiva && (
               <>
@@ -346,6 +391,12 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
                   variant="outline"
                   size="sm"
                   onClick={() => onReagendar(cita)}
+                  disabled={!reagendarPermitido}
+                  title={
+                    reagendarPermitido
+                      ? undefined
+                      : `Solo se puede reagendar hasta ${HORAS_MIN_PARA_REAGENDAR} horas antes de la cita`
+                  }
                   className="h-8 gap-1.5 text-xs border-border/70 bg-card text-foreground hover:bg-muted/40"
                 >
                   <EditIcon />
@@ -364,7 +415,28 @@ export function CitaCard({ cita, clienteId, onReagendar, onCancelar }: CitaCardP
             )}
           </div>
         </div>
+
+        {/* Aviso: ya no se puede reagendar */}
+        {esActiva && !reagendarPermitido && (
+          <p className="border-t border-border px-5 py-2.5 text-xs text-muted-foreground sm:px-6">
+            Ya no se puede reagendar esta cita: solo se permite hasta {HORAS_MIN_PARA_REAGENDAR} horas
+            antes de la hora de inicio.
+          </p>
+        )}
       </article>
+
+      {/* Modal para escribir la reseña */}
+      {modalResenaAbierto && clienteId && (
+        <ModalResena
+          cita={cita}
+          clienteId={clienteId}
+          onClose={() => setModalResenaAbierto(false)}
+          onSuccess={() => {
+            setModalResenaAbierto(false)
+            setYaReseno(true)
+          }}
+        />
+      )}
     </>
   )
 }
