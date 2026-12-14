@@ -1,8 +1,9 @@
+// src/components/auth/AuthGuard.tsx
 'use client'
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { useAuth } from '@/hooks/useAuth'
+import { useAuth, estaCerrandoSesion } from '@/hooks/useAuth'
 import type { Rol } from '@/types'
 
 // ============================================================
@@ -36,6 +37,8 @@ export function AuthGuard({
     if (loading) return
 
     if (!user) {
+      // Cerrando sesión desde el menú: la navegación al inicio ya está en curso.
+      if (estaCerrandoSesion()) return
       router.replace(redirectTo)
       return
     }

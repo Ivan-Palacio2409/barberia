@@ -1,9 +1,50 @@
+// src/hooks/useAuth.ts
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Session, User } from '@supabase/supabase-js'
 import type { Profile } from '@/types'
+import { useReserva } from '@/hooks/useReserva'
+
+// ============================================================
+// Cambio de cuenta ↔ reserva en curso.
+//
+// La reserva en curso (cliente, horario elegido, paso...) pertenece a la
+// cuenta que la empezó. Si mientras se elige un horario se cierra sesión o
+// se entra con OTRA cuenta, el estado viejo se mezclaba con la cuenta nueva
+// (clienteId/datos de la cuenta anterior, pasos a medias) y el flujo se
+// rompía. Acá se detecta el cambio de usuario y se reinicia la reserva.
+//
+// `ultimoUserId` es del módulo (compartido por todas las instancias del
+// hook): undefined = aún no se sabe quién es; null = sin sesión.
+//   · cuenta A → cuenta B, o cuenta → sin sesión: reserva reiniciada.
+//   · sin sesión → cuenta (login): se conservan servicios/fecha/hora (así
+//     funciona el login con Google a mitad de la reserva), pero se borran
+//     los datos del cliente para que se vuelvan a confirmar con la cuenta.
+// ============================================================
+let ultimoUserId: string | null | undefined
+
+function registrarCambioDeUsuario(nuevoId: string | null) {
+  if (ultimoUserId === undefined) {
+    ultimoUserId = nuevoId
+    return
+  }
+  if (ultimoUserId === nuevoId) return
+  const anterior = ultimoUserId
+  ultimoUserId = nuevoId
+  const reserva = useReserva.getState()
+  if (anterior !== null) reserva.reset()
+  else reserva.limpiarDatosCuenta()
+}
+
+// Mientras se cierra sesión desde el menú del cliente se navega al inicio
+// con una recarga completa; esta marca evita que AuthGuard intente mandar
+// al /login en ese instante (la persona debe terminar en el inicio).
+let cerrandoSesion = false
+export function estaCerrandoSesion(): boolean {
+  return cerrandoSesion
+}
 
 // ============================================================
 // useAuth — Fase 7
@@ -56,6 +97,7 @@ export function useAuth(): UseAuthReturn {
   useEffect(() => {
     // Sesión inicial
     supabase.auth.getSession().then(({ data: { session } }) => {
+      registrarCambioDeUsuario(session?.user?.id ?? null)
       setSession(session)
       setUser(session?.user ?? null)
       if (session?.user) {
@@ -69,6 +111,7 @@ export function useAuth(): UseAuthReturn {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      registrarCambioDeUsuario(session?.user?.id ?? null)
       setSession(session)
       setUser(session?.user ?? null)
       if (session?.user) {
@@ -122,9 +165,21 @@ export function useAuth(): UseAuthReturn {
   )
 
   // ── Sign out ─────────────────────────────────────────────────
+  // scope 'local': cierra solo la sesión de ESTE panel/navegador. El scope
+  // global (por defecto) revocaba todas las sesiones de la cuenta, incluida
+  // la del otro panel.
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
-    setProfile(null)
+    cerrandoSesion = true
+    try {
+      await supabase.auth.signOut({ scope: 'local' })
+      setProfile(null)
+    } finally {
+      // Se libera luego: quien llamó decide si navega (UserMenu) o se queda
+      // (login de admin rechazando una cuenta que no es admin).
+      setTimeout(() => {
+        cerrandoSesion = false
+      }, 3000)
+    }
   }, [supabase])
 
   // ── Google OAuth ─────────────────────────────────────────────

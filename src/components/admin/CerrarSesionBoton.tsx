@@ -1,3 +1,4 @@
+// src/components/admin/CerrarSesionBoton.tsx
 'use client'
 
 import { useState } from 'react'
@@ -23,7 +24,10 @@ export function CerrarSesionBoton() {
   async function cerrarSesion() {
     setSaliendo(true)
     const supabase = createClient()
-    await supabase.auth.signOut()
+    // scope local: cierra solo la sesión del panel admin. Con el scope global
+    // (por defecto) también se revocaban las sesiones de la misma cuenta en
+    // otros paneles/dispositivos.
+    await supabase.auth.signOut({ scope: 'local' })
     window.location.href = '/admin/login'
   }
 

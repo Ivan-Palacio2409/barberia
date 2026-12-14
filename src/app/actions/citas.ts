@@ -107,6 +107,30 @@ export async function crearCitaCompleta(
     if (input.authUserId && input.authUserId !== usuarioSesion.id) {
       return { ok: false, code: 'ERROR_GENERICO', error: 'No pudimos validar tu sesión. Recarga la página e intenta de nuevo.' }
     }
+
+    // El cliente de la reserva debe ser el de la cuenta con sesión (y no el de
+    // otra persona: p. ej. datos que quedaron de la cuenta anterior al cambiar
+    // de cuenta a mitad de la reserva).
+    //
+    // Además, la escritura se hace con el cliente de servicio: así el
+    // trigger anti-solapamiento (check_cita_overlap) ve TODAS las citas. Con
+    // la sesión del usuario, RLS le oculta las citas de otras personas y el
+    // trigger no detectaba el choque de horario.
+    try {
+      const servicio = createServiceRoleClient()
+      const { data: clienteCuenta } = await servicio
+        .from('clientes')
+        .select('id, auth_user_id')
+        .eq('id', input.clienteId)
+        .maybeSingle()
+
+      if (!clienteCuenta || clienteCuenta.auth_user_id !== usuarioSesion.id) {
+        return { ok: false, code: 'ERROR_GENERICO', error: 'No pudimos validar tus datos. Vuelve al paso anterior e intenta de nuevo.' }
+      }
+      supabase = servicio as unknown as typeof supabaseSesion
+    } catch (e) {
+      logger.error('[crearCitaCompleta] No se pudo usar el cliente de servicio para la reserva con sesión:', e)
+    }
   } else {
     try {
       const servicio = createServiceRoleClient()

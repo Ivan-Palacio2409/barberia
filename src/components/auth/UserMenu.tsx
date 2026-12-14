@@ -1,3 +1,4 @@
+// src/components/auth/UserMenu.tsx
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
@@ -115,6 +116,9 @@ export function UserMenu() {
               onClick={async () => {
                 setOpen(false)
                 await signOut()
+                // Al cerrar sesión se va directo al inicio, con recarga
+                // completa para no dejar estado de la cuenta anterior.
+                window.location.assign('/')
               }}
               className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-500 hover:bg-red-50"
             >

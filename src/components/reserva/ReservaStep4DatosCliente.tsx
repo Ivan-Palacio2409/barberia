@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useReserva } from '@/hooks/useReserva'
+import { useReserva, marcarRetornoLogin } from '@/hooks/useReserva'
 import { useAuth } from '@/hooks/useAuth'
 import { datosClienteReservaSchema } from '@/lib/validations'
 import { registrarConsentimientoServidor } from '@/app/actions/consentimientos'
@@ -136,6 +136,9 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
     // a la persona exactamente a /reservar — donde useReserva (con
     // persist en sessionStorage) restaura este mismo paso con todo
     // lo que ya había avanzado (servicios, fecha, hora).
+    // Se marca el viaje para que, al volver ya autenticada, la reserva siga
+    // en este paso en vez de reiniciarse (ver ReservaShell / useReserva).
+    marcarRetornoLogin()
     await signInWithGoogle(ROUTES.reservar)
   }
 
@@ -384,6 +387,7 @@ export function ReservaStep4DatosCliente({ onNext, onBack }: Props) {
           <div className="flex flex-col sm:flex-row gap-2.5">
             <a
               href={`${ROUTES.login}?redirect=${encodeURIComponent(ROUTES.reservar)}`}
+              onClick={marcarRetornoLogin}
               className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold border transition-all duration-200"
               style={{ borderColor: 'var(--pub-gold)', color: 'var(--pub-gold-strong)' }}
             >

@@ -1,3 +1,4 @@
+// src/components/reserva/ReservaStep3Horario.tsx
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -63,7 +64,8 @@ function SlotSkeleton() {
 }
 
 export function ReservaStep3Horario({ onNext, onBack }: Props) {
-  const { fechaSeleccionada, horaInicio, duracionTotal, setHorario } = useReserva()
+  const { fechaSeleccionada, horaInicio, duracionTotal, setHorario, avisoHorario, setAvisoHorario } =
+    useReserva()
 
   const [slots, setSlots] = useState<Slot[]>([])
   const [loading, setLoading] = useState(false)
@@ -71,27 +73,76 @@ export function ReservaStep3Horario({ onNext, onBack }: Props) {
 
   const duracion = duracionTotal()
 
-  // Cargar slots cuando cambia la fecha o la duración
+  // Cargar slots cuando cambia la fecha o la duración, y mantenerlos al día.
+  //
+  // Antes la lista se pedía UNA sola vez al entrar al paso: si otra persona
+  // reservaba una hora mientras esta pantalla estaba abierta, esa hora seguía
+  // viéndose libre (y elegible) hasta el final. Ahora la lista se vuelve a pedir
+  // cada 15 s, al volver a la pestaña y al recuperar el foco. Si la hora que
+  // la persona tenía elegida ya no está libre, se quita la selección y se avisa.
   useEffect(() => {
     if (!fechaSeleccionada || duracion === 0) {
       setSlots([])
       return
     }
 
-    setLoading(true)
-    setError(null)
+    let activo = true
+    let controller: AbortController | null = null
 
-    fetch(`/api/slots?fecha=${fechaSeleccionada}&duracion=${duracion}`)
-      .then((r) => {
+    async function cargar(silencioso: boolean) {
+      controller?.abort()
+      controller = new AbortController()
+      if (!silencioso) {
+        setLoading(true)
+        setError(null)
+      }
+      try {
+        const r = await fetch(`/api/slots?fecha=${fechaSeleccionada}&duracion=${duracion}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
         if (!r.ok) throw new Error('Error al obtener los horarios')
-        return r.json() as Promise<Slot[]>
-      })
-      .then((data) => setSlots(data))
-      .catch(() => setError('No pudimos cargar los horarios disponibles. Intenta de nuevo.'))
-      .finally(() => setLoading(false))
-  }, [fechaSeleccionada, duracion])
+        const data = (await r.json()) as Slot[]
+        if (!activo) return
+        setSlots(data)
+        setError(null)
+
+        const elegida = useReserva.getState().horaInicio
+        if (elegida && !data.some((s) => s.horaInicio === elegida)) {
+          useReserva.setState({ horaInicio: null, horaFin: null })
+          setAvisoHorario(
+            `El horario de las ${elegida} acaba de ocuparse. Por favor elige otro.`,
+          )
+        }
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return
+        // En una actualización silenciosa se conserva la lista que ya había.
+        if (activo && !silencioso) setError('No pudimos cargar los horarios disponibles. Intenta de nuevo.')
+      } finally {
+        if (activo && !silencioso) setLoading(false)
+      }
+    }
+
+    void cargar(false)
+
+    const refrescar = () => {
+      if (document.visibilityState === 'visible') void cargar(true)
+    }
+    const intervalo = window.setInterval(refrescar, 15_000)
+    document.addEventListener('visibilitychange', refrescar)
+    window.addEventListener('focus', refrescar)
+
+    return () => {
+      activo = false
+      controller?.abort()
+      window.clearInterval(intervalo)
+      document.removeEventListener('visibilitychange', refrescar)
+      window.removeEventListener('focus', refrescar)
+    }
+  }, [fechaSeleccionada, duracion, setAvisoHorario])
 
   function seleccionarSlot(slot: Slot) {
+    setAvisoHorario(null)
     setHorario(slot.horaInicio, slot.horaFin)
   }
 
@@ -121,6 +172,17 @@ export function ReservaStep3Horario({ onNext, onBack }: Props) {
           </p>
         )}
       </div>
+
+      {/* Aviso: el horario elegido se ocupó mientras la persona decidía */}
+      {avisoHorario && !loading && (
+        <div
+          role="alert"
+          className="rounded-xl p-4 text-sm"
+          style={{ background: 'var(--pub-red-soft)', color: '#f0a99c', border: '1px solid var(--pub-border-strong)' }}
+        >
+          {avisoHorario}
+        </div>
+      )}
 
       {/* Contenido */}
       {loading && <SlotSkeleton />}

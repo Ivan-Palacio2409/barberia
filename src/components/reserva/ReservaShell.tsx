@@ -1,8 +1,8 @@
 // src/components/reserva/ReservaShell.tsx
 'use client'
 
-import { useEffect, useState } from 'react'
-import { useReserva } from '@/hooks/useReserva'
+import { useEffect, useRef, useState } from 'react'
+import { useReserva, consumirRetornoLogin } from '@/hooks/useReserva'
 import { ReservaStepper } from './ReservaStepper'
 import { ReservaResumen } from './ReservaResumen'
 import { ReservaStep1Servicios } from './ReservaStep1Servicios'
@@ -26,6 +26,22 @@ interface Props {
 // ── Shell principal ───────────────────────────────────────────
 export function ReservaShell({ categorias = [], fechasDisponibles = [] }: Props) {
   const { paso, setPaso, duracionTotal } = useReserva()
+
+  // Reinicio al entrar: si la persona salió de la reserva a mitad del
+  // proceso y vuelve, empieza desde el paso 1 (se borra lo guardado). Única
+  // excepción: vuelve de iniciar sesión desde el paso 4 (ver useReserva.ts).
+  // Hasta decidirlo no se pinta el asistente, para no mostrar un instante el
+  // paso viejo. El ref evita que el doble efecto de React Strict Mode (solo
+  // en desarrollo) consuma la marca de retorno dos veces.
+  const [listo, setListo] = useState(false)
+  const inicioDecidido = useRef(false)
+  useEffect(() => {
+    if (!inicioDecidido.current) {
+      inicioDecidido.current = true
+      if (!consumirRetornoLogin()) useReserva.getState().reset()
+    }
+    setListo(true)
+  }, [])
 
   const [cats] = useState<CategoriaConServicios[]>(categorias)
   const [fechas, setFechas] = useState<string[]>(fechasDisponibles)
@@ -85,6 +101,8 @@ export function ReservaShell({ categorias = [], fechasDisponibles = [] }: Props)
   const loadingFechas = duracion > 0 && paso >= 2 && cargadoPara !== duracion && !errorFechas
 
   const irA = (p: number) => setPaso(p)
+
+  if (!listo) return <div className="min-h-screen" aria-busy="true" />
 
   return (
     <div className="min-h-screen pt-24 pb-20 lg:pt-28">

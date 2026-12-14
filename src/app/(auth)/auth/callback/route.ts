@@ -1,3 +1,4 @@
+// src/app/(auth)/auth/callback/route.ts
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
@@ -39,7 +40,9 @@ export async function GET(request: Request) {
   const esFlujoAdmin = next.startsWith('/admin')
 
   if (code) {
-    const supabase = await createClient()
+    // Sesiones separadas: el login de admin guarda su sesión en la cookie del
+    // panel admin y el de clientes en la del sitio público (ver contexto.ts).
+    const supabase = await createClient(esFlujoAdmin ? 'admin' : 'cliente')
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
 
     if (!error) {
@@ -55,7 +58,9 @@ export async function GET(request: Request) {
           const esCuentaNueva =
             Date.now() - new Date(user.created_at).getTime() < VENTANA_CUENTA_NUEVA_MS
 
-          await supabase.auth.signOut()
+          // scope local: solo cierra ESTA sesión, no las demás sesiones de la cuenta
+          // (si era un cliente real, su sesión en el sitio público sigue intacta).
+          await supabase.auth.signOut({ scope: 'local' })
 
           if (esCuentaNueva) {
             try {

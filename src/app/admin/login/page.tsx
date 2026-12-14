@@ -295,7 +295,7 @@ export default function AdminLoginPage() {
             type="button"
             onClick={handleGoogle}
             disabled={googleCargando || enviando}
-            className="flex w-full items-center justify-center gap-2.5 rounded-lg py-2.5 text-sm font-medium transition-colors hover:bg-white/[0.04] disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2.5 rounded-lg py-2.5 text-sm font-medium transition-colors hover:bg-[color:var(--pub-gold-soft)] disabled:opacity-60"
             style={{
               background: 'transparent',
               border: '1px solid var(--pub-border-strong)',

@@ -1,5 +1,7 @@
+// middleware.ts
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { COOKIE_AUTH, esRutaAdmin } from '@/lib/supabase/contexto'
 
 // ============================================================
 // middleware.ts — Fase 7 / Auditoría enterprise (Revisión 9 — CSP)
@@ -139,10 +141,16 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith('/api/cliente')
 
   if (requiereSesion) {
+    // Sesiones separadas: el panel admin y el de cliente leen cookies de
+    // sesión distintas (ver lib/supabase/contexto.ts). Así abrir el admin
+    // en el mismo navegador NO inicia sesión en el panel de cliente.
+    const contextoAuth = esRutaAdmin(pathname) ? 'admin' : 'cliente'
+
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
+        cookieOptions: { name: COOKIE_AUTH[contextoAuth] },
         cookies: {
           getAll() {
             return request.cookies.getAll()
@@ -188,7 +196,10 @@ export async function middleware(request: NextRequest) {
       // El "sello" es un fragmento corto y estable del access
       // token: cambia si la sesión cambia (login/logout/otro
       // usuario), pero no en cada request de la misma sesión.
-      const sello = session?.access_token?.slice(-24) ?? ''
+      // Se ata también al id del usuario: aunque dos sesiones compartieran
+      // el mismo final de token, la cache de rol de una cuenta nunca puede
+      // servir para otra.
+      const sello = `${user.id}.${session?.access_token?.slice(-24) ?? ''}`
       const cacheCookie = request.cookies.get(ROLE_CACHE_COOKIE)?.value ?? ''
       const [selloCacheado, rolCacheado] = cacheCookie.split('|')
 

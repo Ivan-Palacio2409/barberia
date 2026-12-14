@@ -170,7 +170,16 @@ export function ReservaStep6Confirmacion({ onBack }: Props) {
 
       if (!resultado.ok) {
         if (resultado.code === 'SLOT_OCUPADO') {
-          setErrorMsg(resultado.error ?? 'El horario ya no está disponible.')
+          // El horario ya lo tomó otra persona: se descarta la selección y se
+          // vuelve al paso 3 con la lista actualizada (antes la persona se
+          // quedaba aquí con una hora que ya no existía).
+          useReserva.setState({
+            horaInicio: null,
+            horaFin: null,
+            paso: 3,
+            avisoHorario:
+              resultado.error ?? 'Ese horario ya no está disponible. Por favor elige otro.',
+          })
         } else {
           setErrorMsg(resultado.error ?? 'Error al crear la cita. Intenta de nuevo.')
         }

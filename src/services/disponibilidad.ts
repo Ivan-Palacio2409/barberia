@@ -66,7 +66,20 @@ interface CitaOcupada {
 async function crearClienteLectura() {
   try {
     return createServiceRoleClient()
-  } catch {
+  } catch (e) {
+    // IMPORTANTE: sin la clave de servicio, el cliente normal está limitado
+    // por RLS y NO ve las citas de otras personas: todas las horas ya
+    // reservadas salían como libres y se podía reservar encima de la cita de
+    // otro cliente. En producción eso es un error de configuración y se
+    // falla de forma visible (la pantalla muestra "Reintentar") en vez de
+    // mostrar disponibilidad falsa. Solo en desarrollo se permite el respaldo.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        '[disponibilidad] Falta SUPABASE_SERVICE_ROLE_KEY en el servidor: no se puede ' +
+          'calcular la disponibilidad real. Configúrala en Vercel (Settings > Environment Variables). ' +
+          String(e instanceof Error ? e.message : e),
+      )
+    }
     return await createClient()
   }
 }

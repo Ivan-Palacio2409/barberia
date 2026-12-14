@@ -32,7 +32,7 @@ export function BotonVolver({ href, etiqueta = 'Volver', tono = 'claro', classNa
       className={
         `inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 -ml-2 text-sm font-medium transition-colors ` +
         (tono === 'oscuro'
-          ? 'hover:bg-white/[0.06]'
+          ? 'hover:bg-[color:var(--pub-gold-soft)]'
           : 'text-gray-500 hover:bg-black/[0.04] hover:text-gray-800') +
         (className ? ` ${className}` : '')
       }

@@ -1,3 +1,4 @@
+// src/app/(auth)/registro/page.tsx
 'use client'
 
 import { useState } from 'react'
@@ -10,6 +11,11 @@ import { useAuth } from '@/hooks/useAuth'
 import { registroSchema } from '@/lib/validations'
 import { BotonVolver } from '@/components/auth/BotonVolver'
 import { destinoVolverAuth } from '@/lib/volver'
+import {
+  estiloPagina, estiloTarjeta, estiloTitulo, estiloTexto, estiloTextoSuave, estiloEnlace,
+  estiloInput, estiloBotonPrincipal, estiloBotonSecundario, estiloError, estiloSeparador,
+  claseInput, claseTarjeta,
+} from '@/components/auth/estilos-auth'
 
 // ============================================================
 // /registro — Fase 7
@@ -93,19 +99,19 @@ export default function RegistroPage() {
 
   if (success) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-secondary px-4">
-        <div className="w-full max-w-sm space-y-4 text-center">
+      <main className="flex min-h-screen items-center justify-center px-4" style={estiloPagina}>
+        <div className={`${claseTarjeta} text-center`} style={estiloTarjeta}>
           <CheckCircleSvg />
-          <h2 className="font-playfair text-2xl font-semibold text-gray-800">
+          <h2 className="font-display text-2xl font-semibold uppercase tracking-widest" style={estiloTitulo}>
             Cuenta creada
           </h2>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm" style={estiloTexto}>
             Te enviamos un correo de confirmación. Revisa tu bandeja de entrada y sigue
             el enlace para activar tu cuenta.
           </p>
           <Link
             href={`/login?redirect=${encodeURIComponent(redirect)}`}
-            className="inline-block rounded-lg bg-primary px-6 py-2.5 text-sm font-medium text-white hover:opacity-90"
+            className="inline-block rounded-lg px-6 py-2.5 text-sm font-medium hover:opacity-90" style={estiloBotonPrincipal}
           >
             Ir al inicio de sesión
           </Link>
@@ -115,26 +121,27 @@ export default function RegistroPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-secondary px-4 py-12">
-      <div className="w-full max-w-sm space-y-6">
+    <main className="flex min-h-screen items-center justify-center px-4 py-12" style={estiloPagina}>
+      <div className={claseTarjeta} style={estiloTarjeta}>
         {/* Volver a la pantalla desde la que se llegó (o al inicio) */}
         <BotonVolver
+          tono="oscuro"
           href={destinoVolverAuth(redirect)}
           etiqueta={destinoVolverAuth(redirect) === '/' ? 'Volver al inicio' : 'Volver'}
         />
 
         <div className="text-center">
-          <h1 className="font-playfair text-3xl font-semibold text-gray-800">
+          <h1 className="font-display text-2xl font-semibold uppercase tracking-widest" style={estiloTitulo}>
             Crea tu cuenta
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm" style={estiloTexto}>
             Regístrate para reservar citas fácilmente
           </p>
         </div>
 
         <form onSubmit={alEnviar} noValidate className="space-y-4">
           {serverError && (
-            <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div role="alert" className="rounded-lg px-4 py-3 text-sm" style={estiloError}>
               {serverError}
             </div>
           )}
@@ -145,7 +152,7 @@ export default function RegistroPage() {
               type="text"
               autoComplete="name"
               placeholder="Ana García"
-              className={inputClass}
+              className={inputClass} style={inputStyle}
               {...register('nombre')}
             />
           </Field>
@@ -159,7 +166,7 @@ export default function RegistroPage() {
                 autoComplete="tel"
                 placeholder="3001234567"
                 maxLength={10}
-                className={inputClass}
+                className={inputClass} style={inputStyle}
                 {...register('telefono')}
               />
             </Field>
@@ -170,7 +177,7 @@ export default function RegistroPage() {
                 type="email"
                 autoComplete="email"
                 placeholder="tu@correo.com"
-                className={inputClass}
+                className={inputClass} style={inputStyle}
                 {...register('email')}
               />
             </Field>
@@ -181,7 +188,7 @@ export default function RegistroPage() {
                 type="password"
                 autoComplete="new-password"
                 placeholder="Mínimo 8 caracteres"
-                className={inputClass}
+                className={inputClass} style={inputStyle}
                 {...register('password')}
               />
             </Field>
@@ -192,7 +199,7 @@ export default function RegistroPage() {
                 type="password"
                 autoComplete="new-password"
                 placeholder="Repite tu contraseña"
-                className={inputClass}
+                className={inputClass} style={inputStyle}
                 {...register('confirmPassword')}
               />
             </Field>
@@ -202,19 +209,19 @@ export default function RegistroPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="w-full rounded-lg py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60" style={estiloBotonPrincipal}
           >
             {paso === 1 ? 'Siguiente' : submitting ? 'Creando cuenta...' : 'Crear cuenta'}
           </button>
 
           {/* Aviso legal */}
-          <p className="text-xs text-gray-400">
+          <p className="text-xs" style={estiloTextoSuave}>
             Al registrarte aceptas nuestros{' '}
-            <Link href="/terminos" className="underline hover:text-gray-600" target="_blank">
+            <Link href="/terminos" className="underline hover:opacity-80" style={estiloEnlace} target="_blank">
               Términos y Condiciones
             </Link>{' '}
             y nuestra{' '}
-            <Link href="/privacidad" className="underline hover:text-gray-600" target="_blank">
+            <Link href="/privacidad" className="underline hover:opacity-80" style={estiloEnlace} target="_blank">
               Política de Privacidad
             </Link>
             .
@@ -222,25 +229,25 @@ export default function RegistroPage() {
         </form>
 
         <div className="relative flex items-center gap-3">
-          <div className="h-px flex-1 bg-gray-200" />
-          <span className="text-xs text-gray-400">o continúa con</span>
-          <div className="h-px flex-1 bg-gray-200" />
+          <div className="h-px flex-1" style={estiloSeparador} />
+          <span className="text-xs" style={estiloTextoSuave}>o continúa con</span>
+          <div className="h-px flex-1" style={estiloSeparador} />
         </div>
 
         <button
           type="button"
           onClick={handleGoogle}
-          className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 bg-white py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+          className="flex w-full items-center justify-center gap-3 rounded-lg py-2.5 text-sm font-medium transition-colors hover:bg-[color:var(--pub-gold-soft)]" style={estiloBotonSecundario}
         >
           <GoogleSvg />
           Continuar con Google
         </button>
 
-        <p className="text-center text-sm text-gray-500">
+        <p className="text-center text-sm" style={estiloTexto}>
           Ya tienes cuenta?{' '}
           <Link
             href={`/login?redirect=${encodeURIComponent(redirect)}`}
-            className="font-medium text-primary hover:underline"
+            className="font-medium hover:underline" style={estiloEnlace}
           >
             Inicia sesión
           </Link>
@@ -252,8 +259,8 @@ export default function RegistroPage() {
 
 // ── Helpers ──────────────────────────────────────────────────
 
-const inputClass =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary'
+const inputClass = claseInput
+const inputStyle = estiloInput
 
 function Field({
   label,
@@ -266,9 +273,9 @@ function Field({
 }) {
   return (
     <div className="space-y-1">
-      <label className="block text-sm font-medium text-gray-700">{label}</label>
+      <label className="block text-sm font-medium" style={estiloTexto}>{label}</label>
       {children}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs" style={{ color: '#f0a99c' }}>{error}</p>}
     </div>
   )
 }
@@ -287,8 +294,8 @@ function GoogleSvg() {
 function CheckCircleSvg() {
   return (
     <svg width="56" height="56" viewBox="0 0 24 24" fill="none" className="mx-auto" aria-hidden>
-      <circle cx="12" cy="12" r="10" stroke="#292421" strokeWidth="1.5" />
-      <path d="M8 12l3 3 5-5" stroke="#292421" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="12" r="10" stroke="#c5a059" strokeWidth="1.5" />
+      <path d="M8 12l3 3 5-5" stroke="#c5a059" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

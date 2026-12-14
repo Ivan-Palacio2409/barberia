@@ -1,3 +1,4 @@
+// src/app/(auth)/login/page.tsx
 'use client'
 
 import { useState, useEffect } from 'react'
@@ -10,6 +11,11 @@ import { useAuth } from '@/hooks/useAuth'
 import { loginSchema } from '@/lib/validations'
 import { BotonVolver } from '@/components/auth/BotonVolver'
 import { destinoVolverAuth } from '@/lib/volver'
+import {
+  estiloPagina, estiloTarjeta, estiloTitulo, estiloTexto, estiloTextoSuave, estiloEnlace,
+  estiloInput, estiloBotonPrincipal, estiloBotonSecundario, estiloError, estiloSeparador,
+  claseInput, claseTarjeta,
+} from '@/components/auth/estilos-auth'
 
 // ============================================================
 // /login — Fase 7
@@ -89,20 +95,21 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-secondary px-4 py-12">
-      <div className="w-full max-w-sm space-y-6">
+    <main className="flex min-h-screen items-center justify-center px-4 py-12" style={estiloPagina}>
+      <div className={claseTarjeta} style={estiloTarjeta}>
         {/* Volver a la pantalla desde la que se llegó (o al inicio) */}
         <BotonVolver
+          tono="oscuro"
           href={destinoVolverAuth(redirect)}
           etiqueta={destinoVolverAuth(redirect) === '/' ? 'Volver al inicio' : 'Volver'}
         />
 
         {/* Logo / título */}
         <div className="text-center">
-          <h1 className="font-playfair text-3xl font-semibold text-gray-800">
+          <h1 className="font-display text-2xl font-semibold uppercase tracking-widest" style={estiloTitulo}>
             Iniciar sesión
           </h1>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm" style={estiloTexto}>
             Accede a tu cuenta para gestionar tus citas
           </p>
         </div>
@@ -111,27 +118,27 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
           {/* Error global */}
           {serverError && (
-            <div role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600 space-y-2">
+            <div role="alert" className="rounded-lg px-4 py-3 text-sm space-y-2" style={estiloError}>
               <p>{serverError}</p>
               {correoSinConfirmar && !reenviado && (
                 <button
                   type="button"
                   onClick={handleReenviar}
                   disabled={reenviando}
-                  className="text-xs font-medium text-primary underline hover:no-underline disabled:opacity-60"
+                  className="text-xs font-medium underline hover:no-underline disabled:opacity-60" style={estiloEnlace}
                 >
                   {reenviando ? 'Reenviando...' : 'Reenviar correo de confirmación'}
                 </button>
               )}
               {reenviado && (
-                <p className="text-xs text-green-700">Te reenviamos el correo. Revisa tu bandeja de entrada.</p>
+                <p className="text-xs" style={estiloEnlace}>Te reenviamos el correo. Revisa tu bandeja de entrada.</p>
               )}
             </div>
           )}
 
           {/* Email */}
           <div className="space-y-1">
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+            <label htmlFor="email" className="block text-sm font-medium" style={estiloTexto}>
               Correo electrónico
             </label>
             <input
@@ -139,23 +146,23 @@ export default function LoginPage() {
               type="email"
               autoComplete="email"
               placeholder="tu@correo.com"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              className={claseInput} style={estiloInput}
               {...register('email')}
             />
             {errors.email && (
-              <p className="text-xs text-red-500">{errors.email.message}</p>
+              <p className="text-xs" style={{ color: '#f0a99c' }}>{errors.email.message}</p>
             )}
           </div>
 
           {/* Contraseña */}
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+              <label htmlFor="password" className="block text-sm font-medium" style={estiloTexto}>
                 Contraseña
               </label>
               <Link
                 href="/recuperar-contrasena"
-                className="text-xs text-primary hover:underline"
+                className="text-xs hover:underline" style={estiloEnlace}
               >
                 Olvidé mi contraseña
               </Link>
@@ -165,11 +172,11 @@ export default function LoginPage() {
               type="password"
               autoComplete="current-password"
               placeholder="••••••••"
-              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              className={claseInput} style={estiloInput}
               {...register('password')}
             />
             {errors.password && (
-              <p className="text-xs text-red-500">{errors.password.message}</p>
+              <p className="text-xs" style={{ color: '#f0a99c' }}>{errors.password.message}</p>
             )}
           </div>
 
@@ -177,7 +184,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-primary py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="w-full rounded-lg py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60" style={estiloBotonPrincipal}
           >
             {submitting ? 'Ingresando...' : 'Ingresar'}
           </button>
@@ -185,27 +192,27 @@ export default function LoginPage() {
 
         {/* Separador */}
         <div className="relative flex items-center gap-3">
-          <div className="h-px flex-1 bg-gray-200" />
-          <span className="text-xs text-gray-400">o continúa con</span>
-          <div className="h-px flex-1 bg-gray-200" />
+          <div className="h-px flex-1" style={estiloSeparador} />
+          <span className="text-xs" style={estiloTextoSuave}>o continúa con</span>
+          <div className="h-px flex-1" style={estiloSeparador} />
         </div>
 
         {/* Google */}
         <button
           type="button"
           onClick={handleGoogle}
-          className="flex w-full items-center justify-center gap-3 rounded-lg border border-gray-300 bg-white py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+          className="flex w-full items-center justify-center gap-3 rounded-lg py-2.5 text-sm font-medium transition-colors hover:bg-[color:var(--pub-gold-soft)]" style={estiloBotonSecundario}
         >
           <GoogleSvg />
           Continuar con Google
         </button>
 
         {/* Registro */}
-        <p className="text-center text-sm text-gray-500">
+        <p className="text-center text-sm" style={estiloTexto}>
           No tienes cuenta?{' '}
           <Link
             href={`/registro?redirect=${encodeURIComponent(redirect)}`}
-            className="font-medium text-primary hover:underline"
+            className="font-medium hover:underline" style={estiloEnlace}
           >
             Regístrate aquí
           </Link>

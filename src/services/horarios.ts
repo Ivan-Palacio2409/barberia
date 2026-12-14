@@ -103,7 +103,7 @@ async function llamarApiAdmin<T>(
       // en vez de dejar la pantalla fallando en silencio.
       if (typeof window !== 'undefined') {
         void createClient()
-          .auth.signOut()
+          .auth.signOut({ scope: 'local' })
           .finally(() => {
             window.location.href = '/admin/login'
           })
