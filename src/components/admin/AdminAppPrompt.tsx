@@ -1,3 +1,4 @@
+// src/components/admin/AdminAppPrompt.tsx
 'use client'
 
 // ============================================================
@@ -96,6 +97,7 @@ export function AdminAppPrompt({ variant }: { variant: 'banner' | 'card' }) {
             ✕
           </button>
         </div>
+        {app.error && <p className="basis-full text-sm text-destructive">{app.error}</p>}
       </div>
     )
   }

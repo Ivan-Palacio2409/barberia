@@ -195,6 +195,9 @@ export function useAdminApp() {
       const permiso = await Notification.requestPermission()
       if (permiso !== 'granted') {
         setAvisos(permiso === 'denied' ? 'denegado' : 'inactivo')
+        if (permiso !== 'denied') {
+          setError('No se activaron los avisos porque el permiso no fue aceptado. Toca "Activar avisos" otra vez y elige "Permitir".')
+        }
         return
       }
       const reg = await obtenerRegistro()
@@ -214,7 +217,8 @@ export function useAdminApp() {
       setAvisos('activo')
     } catch (e) {
       logger.error('[AdminApp] Error al activar avisos:', e)
-      setError('No se pudieron activar los avisos en este dispositivo.')
+      const motivo = e instanceof Error && e.message ? ` Motivo: ${e.message}` : ''
+      setError(`No se pudieron activar los avisos en este dispositivo.${motivo}`)
     } finally {
       setOcupado(false)
     }
