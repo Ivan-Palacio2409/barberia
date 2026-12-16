@@ -1,3 +1,4 @@
+// src/app/layout.tsx
 // ============================================================
 // src/app/layout.tsx — Fase 29
 // Layout raiz con metadatos completos para PWA y SEO.
@@ -5,7 +6,16 @@
 // ============================================================
 
 import type { Metadata, Viewport } from 'next'
-import { Playfair_Display, Inter } from 'next/font/google'
+import '@fontsource/playfair-display/400.css'
+import '@fontsource/playfair-display/600.css'
+import '@fontsource/playfair-display/700.css'
+import '@fontsource/playfair-display/400-italic.css'
+import '@fontsource/playfair-display/600-italic.css'
+import '@fontsource/playfair-display/700-italic.css'
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/500.css'
+import '@fontsource/inter/600.css'
+import '@fontsource/inter/700.css'
 import { validateEnv } from '@/lib/env'
 
 // Validar variables de entorno en startup — falla rapido si falta alguna
@@ -18,22 +28,14 @@ import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import './globals.css'
 
 // ── Tipografía de marca — sistema "Aureum & Onyx" (DESIGN.md) ──
-// Playfair Display: serif editorial de herencia clásica (titulares).
-// Inter: sans-serif de precisión suiza, muy legible en fondos oscuros.
-const playfairDisplay = Playfair_Display({
-  subsets: ['latin'],
-  variable: '--font-display',
-  weight: ['400', '600', '700'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-})
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-sans',
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-})
+// Playfair Display (titulares) e Inter (texto) se incluyen en el proyecto con
+// @fontsource: el build ya no descarga nada de Google Fonts (antes, si esa
+// descarga fallaba, el despliegue entero fallaba). Las variables conservan los
+// mismos nombres que usa tailwind.config.ts.
+const FUENTES_VARS = {
+  '--font-display': "'Playfair Display'",
+  '--font-sans': "'Inter'",
+} as React.CSSProperties
 
 // ── Viewport separado (Next.js 14+ requiere export independiente) ─
 export const viewport: Viewport = {
@@ -131,7 +133,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // Fondo oscuro desde el primer pintado: evita el destello/pantalla negra al abrir la app.
     <html lang="es" suppressHydrationWarning style={{ backgroundColor: '#121414' }}>
-      <body className={`${playfairDisplay.variable} ${inter.variable} font-sans antialiased`}>
+      <body style={FUENTES_VARS} className="font-sans antialiased">
         <AppSplash />
         <ErrorBoundary>{children}</ErrorBoundary>
         <PWAUpdateToast />
