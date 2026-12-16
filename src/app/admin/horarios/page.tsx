@@ -30,8 +30,13 @@ export default function AdminHorariosPage() {
   const [horariosEspeciales, setHorariosEspeciales] = useState<HorarioEspecial[]>([])
   const [loading,            setLoading]            = useState(true)
 
-  const cargar = useCallback(async () => {
-    setLoading(true)
+  // `silencioso`: recarga los datos SIN mostrar el spinner de pantalla completa.
+  // Antes cada guardado ponía loading=true, el contenido se reemplazaba por el
+  // spinner, la página se encogía y el navegador mandaba el scroll hasta arriba
+  // (además de perder el estado de los componentes). Ahora solo la primera carga
+  // muestra el spinner; al guardar se actualiza en el mismo lugar.
+  const cargar = useCallback(async (silencioso = false) => {
+    if (!silencioso) setLoading(true)
     const [h, d, e] = await Promise.all([
       getHorariosTrabajo(false),
       getDiasBloqueados(),
@@ -40,8 +45,10 @@ export default function AdminHorariosPage() {
     setHorarios(h)
     setDiasBloqueados(d)
     setHorariosEspeciales(e)
-    setLoading(false)
+    if (!silencioso) setLoading(false)
   }, [])
+
+  const recargar = useCallback(() => { void cargar(true) }, [cargar])
 
   useEffect(() => { cargar() }, [cargar])
 
@@ -96,21 +103,21 @@ export default function AdminHorariosPage() {
           {pestana === 'semanal' && (
             <TablaHorarioSemanal
               horarios={horarios}
-              onActualizado={cargar}
+              onActualizado={recargar}
             />
           )}
 
           {pestana === 'bloqueados' && (
             <GestorDiasBloqueados
               dias={diasBloqueados}
-              onActualizado={cargar}
+              onActualizado={recargar}
             />
           )}
 
           {pestana === 'especiales' && (
             <GestorHorariosEspeciales
               horariosEspeciales={horariosEspeciales}
-              onActualizado={cargar}
+              onActualizado={recargar}
             />
           )}
         </>
