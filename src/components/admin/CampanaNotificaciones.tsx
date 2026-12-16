@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils'
 //
 //   1. Es un dropdown (como la campana del cliente): al hacer clic
 //      se ven las notificaciones ahi mismo, sin salir de la pagina.
-//   2. Solo avisa de 3 eventos: nueva reserva, cancelacion de una
+//   2. Avisa de 4 eventos: nueva reserva, reagendamiento, cancelacion de una
 //      reserva, y nueva resena (los unicos que pidio la
 //      administradora).
 //   3. El estado "leida" se guarda en la base de datos (columna
@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils'
 const TIPOS_LABEL: Record<string, string> = {
   nueva_reserva_admin: 'Nueva reserva',
   cancelacion_cita: 'Reserva cancelada',
+  reagendamiento_cita: 'Cita reagendada',
   nueva_resena_admin: 'Nueva reseña',
 }
 

@@ -1,3 +1,4 @@
+// src/lib/push/admin-push.ts
 // ============================================================
 // src/lib/push/admin-push.ts
 // Envío de notificaciones Web Push a los celulares del ADMIN.
@@ -59,7 +60,7 @@ function subjectVapid(): string {
 }
 
 let vapidListo = false
-function configurarVapid(): boolean {
+export function configurarVapid(): boolean {
   if (vapidListo) return true
   const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
   const priv = process.env.VAPID_PRIVATE_KEY
@@ -145,7 +146,11 @@ export async function enviarPushAdmin(payload: AdminPushPayload): Promise<AdminP
     ])
   } catch (e) {
     logger.error('[push-admin] Error inesperado:', e)
-    return { enviadas: 0, fallidas: 0, motivo: 'error' }
+    // Se devuelve el motivo real (antes solo "error"): si falta
+    // SUPABASE_SERVICE_ROLE_KEY o la clave VAPID es inválida, el botón
+    // "Enviar prueba" del panel lo muestra y se sabe qué arreglar.
+    const detalle = e instanceof Error ? e.message : String(e)
+    return { enviadas: 0, fallidas: 0, motivo: `error: ${detalle}`.slice(0, 200) }
   }
 }
 

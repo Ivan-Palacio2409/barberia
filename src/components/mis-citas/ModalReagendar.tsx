@@ -11,7 +11,6 @@ import {
   formatearHora12,
   puedeReagendarCita,
 } from '@/lib/citas/reglas'
-import { avisarAdminPush } from '@/lib/push/avisar-admin'
 import {
   accionFechasParaReagendar,
   accionHorasParaReagendar,
@@ -206,7 +205,6 @@ export function ModalReagendar({ cita, onClose, onSuccess }: ModalReagendarProps
     setError(null)
     const r = await accionReagendarCita(cita.id, selectedDate, selectedHora)
     if (r.ok) {
-      avisarAdminPush('cita_reagendada', cita.id)
       setSubmitting(false)
       onSuccess()
       return

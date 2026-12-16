@@ -1,3 +1,4 @@
+// src/services/notificaciones-admin.ts
 import { createClient as createBrowserClient } from '@/lib/supabase/client'
 import type { CanalNotificacion, Notificacion, TipoNotificacion } from '@/types'
 import { logger } from '@/lib/logger'
@@ -128,6 +129,7 @@ export async function countNotificacionesPendientesClient(): Promise<number> {
 export const TIPOS_ALERTA_ADMIN = [
   'nueva_reserva_admin',
   'cancelacion_cita',
+  'reagendamiento_cita',
   'nueva_resena_admin',
 ] as const
 

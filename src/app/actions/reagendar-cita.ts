@@ -12,6 +12,7 @@ import {
 } from '@/lib/citas/reglas'
 import { hoyISO } from '@/lib/date-utils'
 import { logger } from '@/lib/logger'
+import { notificarAdminEvento } from '@/lib/push/admin-push'
 
 // ============================================================
 // Reagendar una cita (lado cliente).
@@ -213,6 +214,42 @@ export async function accionReagendarCita(
     })
     if (errorNotif) {
       logger.error('[accionReagendarCita] No se pudo registrar la notificación:', cita.id, errorNotif.message)
+    }
+
+    // Aviso al ADMIN: antes el reagendamiento solo dejaba una fila para el
+    // cliente, así que a la administradora no le aparecía nada en la campanita.
+    // Ahora se registra para el admin y se le manda el push al celular desde el
+    // servidor (antes dependía de una llamada suelta del navegador del cliente).
+    try {
+      const { error: errorAviso } = await db.from('notificaciones').insert({
+        cita_id: cita.id,
+        cliente_id: cita.cliente_id,
+        tipo: 'reagendamiento_cita',
+        canal: 'whatsapp',
+        destinatario: 'admin',
+        enviado: false,
+        fecha_programada: new Date().toISOString(),
+      })
+      if (errorAviso) {
+        logger.error('[accionReagendarCita] No se pudo registrar el aviso al admin:', cita.id, errorAviso.message)
+      }
+
+      const { data: cli } = await db.from('clientes').select('nombre').eq('id', cita.cliente_id).maybeSingle()
+      const nombre = (cli?.nombre as string | undefined) ?? 'Un cliente'
+      const dia = new Date(`${nuevaFecha}T12:00:00Z`).toLocaleDateString('es-CO', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      })
+      await notificarAdminEvento({
+        titulo: 'Cita reagendada',
+        cuerpo: `${nombre} movió su cita · ahora ${dia} a las ${nuevaHoraInicio}`,
+        url: `/admin/citas/${cita.id}`,
+        tag: `reagendada-${cita.id}-${nuevaFecha}-${nuevaHoraInicio}`,
+      })
+    } catch (e) {
+      logger.error('[accionReagendarCita] No se pudo avisar al admin:', cita.id, e)
     }
 
     // El recordatorio de 24 h se programó para la fecha ANTERIOR: se borra el

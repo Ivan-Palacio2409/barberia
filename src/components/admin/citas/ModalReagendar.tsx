@@ -1,8 +1,11 @@
+// src/components/admin/citas/ModalReagendar.tsx
 'use client'
 
 import { useState } from 'react'
 import { reprogramarCita } from '@/services/citas'
+import { avisarClienteCitaModificada } from '@/lib/push/avisar-cliente'
 import { hoyISO } from '@/lib/date-utils'
+import { construirEnlaceWhatsApp, mensajeCitaReagendada } from '@/lib/whatsapp'
 import type { Cita } from '@/types'
 
 // ============================================================
@@ -31,6 +34,8 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
   const [fin, setFin] = useState(cita.hora_fin.slice(0, 5))
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
+  // Cita ya reagendada: se muestra el botón de WhatsApp antes de cerrar.
+  const [reagendada, setReagendada] = useState<{ fecha: string; inicio: string; fin: string } | null>(null)
 
   // Duración original de la cita, para preservarla si cambia la hora de inicio.
   const duracionOriginalHoras = (() => {
@@ -59,12 +64,75 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
     setGuardando(true)
     try {
       await reprogramarCita(cita.id, fecha, inicio + ':00', fin + ':00')
-      onGuardado()
+      // Avisa al cliente (campanita + push al celular) del nuevo horario.
+      avisarClienteCitaModificada(cita.id, 'reagendada')
+      // No se cierra aún: se ofrece avisar también por WhatsApp (onGuardado se
+      // llama al cerrar, para refrescar la pantalla de detalle).
+      setReagendada({ fecha, inicio, fin })
     } catch {
       setError('No se pudo reagendar la cita. Verifica que el horario esté disponible.')
     } finally {
       setGuardando(false)
     }
+  }
+
+  // ── Vista de éxito: avisar por WhatsApp ────────────────────
+  if (reagendada) {
+    const enlaceWhatsApp = construirEnlaceWhatsApp(
+      cita.cliente?.telefono,
+      mensajeCitaReagendada({
+        nombre: cita.cliente?.nombre ?? '',
+        fecha: reagendada.fecha,
+        hora: reagendada.inicio,
+        horaFin: reagendada.fin,
+        servicios: cita.servicios?.map((s) => s.nombre).filter(Boolean),
+      }),
+    )
+
+    return (
+      <div
+        className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        onClick={onGuardado}
+      >
+        <div
+          className="bg-card rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-5"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="space-y-1">
+            <h2 className="text-lg font-display font-semibold">Cita reagendada</h2>
+            <p className="text-sm text-muted-foreground">
+              El cliente ya recibió el aviso en su campanita y, si activó los avisos, en su celular.
+              Puedes avisarle también por WhatsApp con el mensaje ya escrito.
+            </p>
+          </div>
+
+          {enlaceWhatsApp ? (
+            <a
+              href={enlaceWhatsApp}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#25D366] py-2.5 text-sm font-medium text-white hover:opacity-90 transition-opacity"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M20.5 3.5A11.4 11.4 0 0 0 2.2 17.3L1 23l5.8-1.5A11.4 11.4 0 0 0 12 23h0a11.4 11.4 0 0 0 8.5-19.5ZM12 21a9.4 9.4 0 0 1-4.8-1.3l-.3-.2-3.4.9.9-3.3-.2-.4A9.4 9.4 0 1 1 12 21Zm5.2-7c-.3-.1-1.7-.8-1.9-.9s-.5-.1-.7.1-.8.9-.9 1.1-.3.2-.6.1a7.7 7.7 0 0 1-3.8-3.3c-.3-.5.3-.5.8-1.5a.6.6 0 0 0 0-.5l-.9-2.1c-.2-.5-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.7 3.7 0 0 0-1.2 2.8 6.4 6.4 0 0 0 1.3 3.4 14.6 14.6 0 0 0 5.6 4.9c2.1.8 2.1.5 2.5.5a2.1 2.1 0 0 0 1.4-1 1.7 1.7 0 0 0 .1-1c-.1-.1-.3-.2-.6-.3Z" />
+              </svg>
+              Avisar por WhatsApp
+            </a>
+          ) : (
+            <p className="text-xs text-red-600">
+              Este cliente no tiene un teléfono válido registrado, no se puede abrir WhatsApp.
+            </p>
+          )}
+
+          <button
+            onClick={onGuardado}
+            className="w-full py-2 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-muted/40 transition-colors"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (

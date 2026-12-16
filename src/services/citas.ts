@@ -1,4 +1,6 @@
+// src/services/citas.ts
 import { createClient } from '@/lib/supabase/client'
+import { avisarClienteCitaModificada } from '@/lib/push/avisar-cliente'
 import type { Cita, CitaServicio, EstiloReferencia, EstadoCita } from '@/types'
 import { logger } from '@/lib/logger'
 
@@ -193,6 +195,9 @@ export async function cancelarCitaAdmin(id: string, clienteId: string): Promise<
   if (error) {
     logger.error('Error al registrar la notificación de cancelación (admin):', error.message)
   }
+
+  // Además de la campanita, el cliente recibe el aviso en su celular.
+  avisarClienteCitaModificada(id, 'cancelada')
 
   return cita
 }

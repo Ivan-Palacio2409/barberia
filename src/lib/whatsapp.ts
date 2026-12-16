@@ -134,6 +134,23 @@ export function mensajeCitaConfirmada(d: DatosMensaje): string {
   return lineas.join('\n')
 }
 
+/** Mensaje cuando la barbería cambió (reagendó) la cita del cliente. */
+export function mensajeCitaReagendada(d: DatosMensaje): string {
+  const lineas = [
+    `Hola ${primerNombre(d.nombre)}, te escribimos de ${NOMBRE_NEGOCIO}. Reagendamos tu cita; ahora quedó así:`,
+    '',
+    `📅 ${fechaLarga(d.fecha)}`,
+  ]
+  if (d.hora) {
+    lineas.push(`🕐 ${hora12(d.hora)}${d.horaFin ? ` a ${hora12(d.horaFin)}` : ''}`)
+  }
+  if (d.servicios && d.servicios.length > 0) {
+    lineas.push(`✂️ ${d.servicios.join(', ')}`)
+  }
+  lineas.push('', 'Si este nuevo horario no te sirve, respóndenos por aquí y buscamos otro. ¡Gracias por tu comprensión!')
+  return lineas.join('\n')
+}
+
 /** Mensaje cuando se liberó un cupo pero la cita aún NO está agendada. */
 export function mensajeCupoDisponible(d: DatosMensaje): string {
   const cuando = d.hora
