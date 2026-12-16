@@ -1,4 +1,6 @@
+// src/services/calendario.ts
 import { createClient } from '@/lib/supabase/server'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 import type { CitaCalendario, NuevaCitaManualInput, EstadoCita } from '@/types'
 import { aArray, primero } from '@/lib/supabase/relaciones'
 
@@ -66,7 +68,7 @@ function mapCita(c: RawCitaRow): CitaCalendario {
 
 // ── Citas de un dia especifico ────────────────────────────────
 export async function getCitasByFecha(fecha: string): Promise<CitaCalendario[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
   const { data, error } = await supabase
     .from('citas')
     .select(CITA_SELECT)
@@ -81,7 +83,7 @@ export async function getCitasByRango(
   desde: string,
   hasta: string
 ): Promise<CitaCalendario[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
   const { data, error } = await supabase
     .from('citas')
     .select(CITA_SELECT)

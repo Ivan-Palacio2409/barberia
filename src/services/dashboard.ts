@@ -1,4 +1,6 @@
+// src/services/dashboard.ts
 import { createClient } from '@/lib/supabase/server'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 import type { DashboardStats, CitaDashboard, TopServicio } from '@/types'
 import { hoyISO, horaActualISO, sumarDias } from '@/lib/date-utils'
 import { aArray, primero } from '@/lib/supabase/relaciones'
@@ -60,7 +62,7 @@ function mapCitaDashboard(c: RawCitaDashboardRow): CitaDashboard {
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const hoyStr = hoyISO()
   const inicioSemanaStr = sumarDias(hoyStr, -6) // últimos 7 días

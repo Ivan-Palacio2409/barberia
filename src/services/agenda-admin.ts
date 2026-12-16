@@ -1,5 +1,6 @@
 // src/services/agenda-admin.ts
 import { createClient } from '@/lib/supabase/server'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { hoyISO, horaActualISO, sumarDias } from '@/lib/date-utils'
 import { aArray, primero } from '@/lib/supabase/relaciones'
@@ -147,7 +148,7 @@ function mapear(f: FilaCita, hoy: string, ahora: string): CitaAgenda {
 export async function getAgendaAdmin(): Promise<AgendaAdmin> {
   await autocompletarCitasVencidas()
 
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
   const hoy = hoyISO()
   const manana = sumarDias(hoy, 1)
   const ahora = ahoraHHMM()
@@ -227,7 +228,7 @@ export async function getAgendaAdmin(): Promise<AgendaAdmin> {
 export async function getResumenHoy(): Promise<ResumenHoy> {
   await autocompletarCitasVencidas()
 
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
   const { data, error } = await supabase.from('citas').select('estado').eq('fecha', hoyISO())
   if (error) logger.error('[getResumenHoy]', error.message)
 

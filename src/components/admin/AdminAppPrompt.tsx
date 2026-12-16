@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from 'react'
 import { useAdminApp } from '@/hooks/useAdminApp'
+import { createClient } from '@/lib/supabase/client'
 
 const CLAVE_CERRADO = 'admin-app-prompt-cerrado'
 
@@ -48,13 +49,21 @@ export function AdminAppPrompt({ variant }: { variant: 'banner' | 'card' }) {
   const enviarPrueba = async () => {
     setPrueba('Enviando…')
     try {
-      const res = await fetch('/api/admin/push/test', { method: 'POST' })
-      const data = await res.json()
-      const extra = Array.isArray(data.detalle) && data.detalle.length > 0 ? ` (${data.detalle.join(' | ')})` : ''
+      // En la app instalada (iPhone) el servidor a veces no recibe la cookie de
+      // sesión en las llamadas a /api/*: por eso se manda también el token de
+      // acceso, igual que hacen el resto de llamadas del panel (llamarApiAdmin).
+      const { data } = await createClient().auth.getSession()
+      const token = data.session?.access_token
+      const res = await fetch('/api/admin/push/test', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      })
+      const respuesta = await res.json()
+      const extra = Array.isArray(respuesta.detalle) && respuesta.detalle.length > 0 ? ` (${respuesta.detalle.join(' | ')})` : ''
       setPrueba(
-        data.ok
+        respuesta.ok
           ? 'Enviada. Debería llegarte en unos segundos.'
-          : `No se envió${data.motivo ? `: ${data.motivo}` : '.'}${extra}`,
+          : `No se envió${respuesta.motivo ? `: ${respuesta.motivo}` : respuesta.error ? `: ${respuesta.error}` : '.'}${extra}`,
       )
     } catch {
       setPrueba('No se pudo enviar la prueba.')
