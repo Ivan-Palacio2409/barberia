@@ -3,6 +3,7 @@ import type { Cita, Cliente } from '@/types'
 import { logger } from '@/lib/logger'
 import type { ClienteConFrecuencia, ClientesConFrecuenciaResult } from '@/services/clientes'
 import { hoyISO } from '@/lib/date-utils'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 
 // ============================================================
 // src/services/clientes-ssr.ts
@@ -53,7 +54,7 @@ export async function getClientesConFrecuencia(
 }
 
 export async function buscarClientes(query: string): Promise<ClienteConFrecuencia[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('clientes')
@@ -111,7 +112,7 @@ export async function buscarClientes(query: string): Promise<ClienteConFrecuenci
 // ------------------------------------------------------------
 
 export async function getClienteById(id: string): Promise<Cliente | null> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('clientes')
@@ -129,7 +130,7 @@ export async function getClienteById(id: string): Promise<Cliente | null> {
 
 // Historial completo de citas de un cliente con servicios y pagos.
 export async function getHistorialCliente(clienteId: string): Promise<Cita[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('citas')

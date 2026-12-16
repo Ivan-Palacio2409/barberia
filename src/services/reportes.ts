@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { hoyDate } from '@/lib/date-utils'
 import { logger } from '@/lib/logger'
 import { aArray, primero } from '@/lib/supabase/relaciones'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 
 // ============================================================
 // src/services/reportes.ts — Rehecho (sin pagos/Wompi)
@@ -117,7 +118,7 @@ function buildSerieDiaria(citas: CitaRow[], desde: Date, hasta: Date): SerieDiar
 
 // ── Reporte base del mes actual ───────────────────────────────
 export async function getReporteResumen(): Promise<ReporteResumen> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const hoy = hoyDate()
   const inicioMesActual = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
@@ -314,7 +315,7 @@ async function getReporteConFiltrosInterno(
   desde: string,
   hasta: string
 ): Promise<ReporteFiltrado> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data: citasRaw, error: errCitas } = await supabase
     .from('citas')
@@ -445,7 +446,7 @@ async function getReportePorServicioInterno(
   desde: string,
   hasta: string
 ): Promise<ServicioRendimiento[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('cita_servicios')

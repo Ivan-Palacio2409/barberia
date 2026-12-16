@@ -4,6 +4,7 @@ import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { BUCKETS } from '@/lib/supabase/storage'
 import { logger } from '@/lib/logger'
 import type { Cita } from '@/types'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 
 // ============================================================
 // Variantes SERVER-SIDE de getCitaById y getHistorialCliente,
@@ -37,7 +38,7 @@ export interface CitaDetalleAdmin {
 }
 
 export async function getCitaDetalleAdmin(id: string): Promise<CitaDetalleAdmin | null> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('citas')
@@ -95,7 +96,7 @@ async function firmarImagenes(
 }
 
 export async function getHistorialClienteSSR(clienteId: string): Promise<Cita[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('citas')

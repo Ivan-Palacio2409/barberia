@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
   // porque estorbaba visualmente mientras se revisaba el sitio.
   devIndicators: false,
 
+  // web-push es CommonJS: se deja fuera del bundle para que Node lo cargue tal cual.
+  serverExternalPackages: ['web-push'],
+
   // ── Compresión ───────────────────────────────────────────────
   compress: true,
 

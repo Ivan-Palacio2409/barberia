@@ -2,6 +2,7 @@
 import { createClient } from '@/lib/supabase/server'
 import type { EstadoListaEspera, ListaEspera } from '@/types'
 import { logger } from '@/lib/logger'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 
 // ============================================================
 // src/services/lista-espera-admin.ts — Fase 23
@@ -31,7 +32,7 @@ export interface DetalleCitaAgendada {
 export async function getListaEsperaAdmin(
   estado?: EstadoListaEspera | ''
 ): Promise<ListaEsperaConCliente[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   let query = supabase
     .from('lista_espera')
@@ -63,7 +64,7 @@ export async function getResumenListaEspera(): Promise<{
   cancelado: number
   total: number
 }> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { data, error } = await supabase
     .from('lista_espera')

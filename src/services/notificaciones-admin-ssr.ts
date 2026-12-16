@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { CanalNotificacion, Notificacion, TipoNotificacion } from '@/types'
 import { logger } from '@/lib/logger'
 import { hoyISO } from '@/lib/date-utils'
+import { clienteLecturaAdmin } from '@/lib/supabase/admin-lectura'
 
 // ============================================================
 // src/services/notificaciones-admin.ts — Fase 24
@@ -36,7 +37,7 @@ const TIPOS_EXCLUIDOS: TipoNotificacion[] = ['recordatorio_mismo_dia', 'recordat
 export async function getNotificacionesAdmin(
   filtros: FiltroNotificaciones = {}
 ): Promise<NotificacionConCliente[]> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   let query = supabase
     .from('notificaciones')
@@ -69,7 +70,7 @@ export async function getResumenNotificaciones(): Promise<{
   total: number
   por_canal: { email: number; whatsapp: number; ambos: number }
 }> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const hoy = hoyISO()
 
@@ -153,7 +154,7 @@ export async function programarNotificacionAdmin(params: {
 
 // Para la campana del admin — solo cuenta pendientes
 export async function countNotificacionesPendientes(): Promise<number> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { count, error } = await supabase
     .from('notificaciones')
@@ -177,7 +178,7 @@ const TIPOS_ALERTA_ADMIN: TipoNotificacion[] = [
 ]
 
 export async function countAlertasAdminNoLeidas(): Promise<number> {
-  const supabase = await createClient()
+  const supabase = await clienteLecturaAdmin()
 
   const { count, error } = await supabase
     .from('notificaciones')

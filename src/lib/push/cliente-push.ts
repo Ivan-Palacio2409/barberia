@@ -12,9 +12,8 @@
 // Nunca lanza: un push que falla no debe romper un reagendamiento.
 // ============================================================
 
-import webpush from 'web-push'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
-import { configurarVapid } from '@/lib/push/admin-push'
+import { configurarVapid, webpush } from '@/lib/push/admin-push'
 import { logger } from '@/lib/logger'
 
 export interface ClientePushPayload {

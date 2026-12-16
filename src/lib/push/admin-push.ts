@@ -12,9 +12,17 @@
 // debe romper una reserva ni un cron.
 // ============================================================
 
-import webpush from 'web-push'
+import * as webpushModule from 'web-push'
 import { createServiceRoleClient } from '@/lib/supabase/service-role'
 import { logger } from '@/lib/logger'
+
+// FIX (error "Cannot read properties of undefined (reading 'setVapidDetails')"):
+// web-push es un paquete CommonJS. En el servidor de Vercel el import por defecto
+// (`import webpush from 'web-push'`) llegaba como undefined, y por eso ningún aviso
+// salía. Se toma `default` si existe y, si no, el propio módulo.
+type WebPush = typeof import('web-push')
+export const webpush: WebPush =
+  (webpushModule as unknown as { default?: WebPush }).default ?? (webpushModule as unknown as WebPush)
 
 export interface AdminPushPayload {
   title: string
