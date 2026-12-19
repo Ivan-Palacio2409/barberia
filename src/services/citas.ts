@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/client'
 import { avisarClienteCitaModificada } from '@/lib/push/avisar-cliente'
 import type { Cita, CitaServicio, EstiloReferencia, EstadoCita } from '@/types'
 import { logger } from '@/lib/logger'
+import { toMin, toTime, calcularSlotsDelDia, type Jornada } from '@/lib/disponibilidad-utils'
+import { hoyISO, horaActualISO } from '@/lib/date-utils'
 
 // ============================================================
 // SERVICIO: citas
@@ -143,6 +145,79 @@ export async function marcarAsistencia(
   }
 
   return data as Cita
+}
+
+// Grilla de horas de inicio para reagendar (ayuda al admin).
+// Usa el MISMO intervalo (configuracion_negocio.tiempo_descanso_min) y las
+// mismas jornadas que la reserva del cliente, así las horas ofrecidas son
+// siempre las que el negocio configuró (ej. cada 20 o 30 min).
+export interface OpcionHoraReagendar {
+  hora: string // "HH:MM"
+  libre: boolean
+}
+
+export interface GrillaReagendar {
+  paso: number
+  opciones: OpcionHoraReagendar[]
+  // true si el día está bloqueado o no tiene jornada configurada
+  sinHorario: boolean
+}
+
+export async function getGrillaReagendar(
+  fecha: string,
+  duracionMin: number,
+  excluirCitaId: string
+): Promise<GrillaReagendar> {
+  const supabase = createClient()
+  const diaSemana = new Date(fecha + 'T12:00:00').getDay()
+
+  const [horarios, especiales, bloqueados, citas, config] = await Promise.all([
+    supabase.from('horarios_trabajo').select('hora_inicio, hora_fin').eq('dia_semana', diaSemana).eq('activo', true),
+    supabase.from('horarios_especiales').select('*').eq('fecha', fecha),
+    supabase.from('dias_bloqueados').select('fecha').eq('fecha', fecha),
+    supabase
+      .from('citas')
+      .select('hora_inicio, hora_fin')
+      .eq('fecha', fecha)
+      .neq('id', excluirCitaId)
+      .not('estado', 'in', '(cancelada,no_asistio)'),
+    supabase.from('configuracion_negocio').select('tiempo_descanso_min').limit(1).maybeSingle(),
+  ])
+
+  const errorBase = horarios.error ?? especiales.error ?? bloqueados.error ?? citas.error
+  if (errorBase) {
+    logger.error('Error al cargar la grilla de reagendar:', errorBase.message)
+    throw errorBase
+  }
+
+  const paso: number = config.data?.tiempo_descanso_min > 0 ? config.data.tiempo_descanso_min : 15
+
+  const especial = especiales.data?.[0]
+  let jornadas: Jornada[] = []
+  if (bloqueados.data && bloqueados.data.length > 0) {
+    jornadas = []
+  } else if (especial) {
+    if (especial.activo !== false) {
+      jornadas = [{ inicio: toMin(especial.hora_inicio), fin: toMin(especial.hora_fin) }]
+    }
+  } else {
+    jornadas = (horarios.data ?? []).map((h) => ({ inicio: toMin(h.hora_inicio), fin: toMin(h.hora_fin) }))
+  }
+
+  if (jornadas.length === 0) return { paso, opciones: [], sinHorario: true }
+
+  // Si es hoy, se descartan las horas que ya pasaron.
+  const desdeMin = fecha === hoyISO() ? toMin(horaActualISO()) % (24 * 60) : undefined
+  const ocupados = (citas.data ?? []).map((c) => ({ inicio: toMin(c.hora_inicio), fin: toMin(c.hora_fin) }))
+
+  const todas = calcularSlotsDelDia({ jornadas, ocupados: [], duracion: duracionMin, paso, desdeMin })
+  const libres = new Set(calcularSlotsDelDia({ jornadas, ocupados, duracion: duracionMin, paso, desdeMin }).map((x) => x.inicio))
+
+  return {
+    paso,
+    sinHorario: false,
+    opciones: todas.map((x) => ({ hora: toTime(x.inicio), libre: libres.has(x.inicio) })),
+  }
 }
 
 // Busca si el horario propuesto choca con otra cita activa del mismo día.

@@ -1,8 +1,9 @@
 // src/components/admin/citas/ModalReagendar.tsx
 'use client'
 
-import { useState } from 'react'
-import { reprogramarCita, buscarConflictoCita } from '@/services/citas'
+import { useState, useEffect } from 'react'
+import { reprogramarCita, buscarConflictoCita, getGrillaReagendar, type GrillaReagendar } from '@/services/citas'
+import { TimeSelect, formatoHora12 } from '@/components/ui/time-select'
 import { avisarClienteCitaModificada } from '@/lib/push/avisar-cliente'
 import { hoyISO } from '@/lib/date-utils'
 import { construirEnlaceWhatsApp, mensajeCitaReagendada } from '@/lib/whatsapp'
@@ -44,6 +45,33 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
     return ((h2 * 60 + m2) - (h1 * 60 + m1)) / 60
   })()
 
+  const duracionMin = Math.round(duracionOriginalHoras * 60)
+  const [grilla, setGrilla] = useState<GrillaReagendar | null>(null)
+  const [cargandoGrilla, setCargandoGrilla] = useState(true)
+  const [errorGrilla, setErrorGrilla] = useState(false)
+
+  // Carga las horas libres (según el intervalo configurado) cada vez que cambia la fecha.
+  useEffect(() => {
+    if (!fecha) return
+    let activo = true
+    setCargandoGrilla(true)
+    setErrorGrilla(false)
+    getGrillaReagendar(fecha, duracionMin, cita.id)
+      .then((g) => {
+        if (!activo) return
+        setGrilla(g)
+        // Si la hora elegida no está libre en esta fecha, se limpia para que el admin elija otra.
+        if (!g.opciones.some((o) => o.hora === inicio && o.libre)) {
+          setInicio('')
+          setFin('')
+        }
+      })
+      .catch(() => { if (activo) { setGrilla(null); setErrorGrilla(true) } })
+      .finally(() => { if (activo) setCargandoGrilla(false) })
+    return () => { activo = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fecha])
+
   function handleInicioChange(nuevaInicio: string) {
     setInicio(nuevaInicio)
     setFin(addHours(nuevaInicio, duracionOriginalHoras))
@@ -55,6 +83,7 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
     // Comparar como texto YYYY-MM-DD (mismo formato). Con new Date(fecha) el día se
     // interpreta en UTC y en Colombia (UTC-5) "hoy" quedaba como "ayer".
     if (fecha < hoyISO()) return 'La fecha debe ser hoy o en el futuro.'
+    if (!inicio) return 'Selecciona una hora.'
     if (inicio >= fin) return 'La hora de inicio debe ser anterior a la hora de fin.'
     return ''
   }
@@ -175,25 +204,61 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Hora inicio</label>
-              <input
-                type="time"
-                value={inicio}
-                onChange={(e) => handleInicioChange(e.target.value)}
-                className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium text-foreground">Hora fin</label>
-              <input
-                type="time"
-                value={fin}
-                onChange={(e) => { setFin(e.target.value); setError('') }}
-                className="w-full text-sm border border-border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium text-foreground">Hora</label>
+
+            {cargandoGrilla ? (
+              <p className="text-sm text-muted-foreground py-3">Cargando horarios...</p>
+            ) : grilla && !grilla.sinHorario ? (
+              (() => {
+                const libres = grilla.opciones.filter((o) => o.libre)
+                if (libres.length === 0) {
+                  return (
+                    <p className="text-sm text-muted-foreground py-3">
+                      No hay horarios disponibles este día. Elige otra fecha.
+                    </p>
+                  )
+                }
+                return (
+                  <div className="grid grid-cols-3 gap-2">
+                    {libres.map((o) => (
+                      <button
+                        key={o.hora}
+                        type="button"
+                        onClick={() => handleInicioChange(o.hora)}
+                        className={
+                          'rounded-lg border py-2 text-sm font-medium tabular-nums transition-colors ' +
+                          (inicio === o.hora
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'border-border text-foreground hover:bg-muted/40')
+                        }
+                      >
+                        {o.hora}
+                      </button>
+                    ))}
+                  </div>
+                )
+              })()
+            ) : (
+              // Sin horario configurado, día bloqueado o error al cargar: selección manual.
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground">
+                  {errorGrilla
+                    ? 'No se pudieron cargar los horarios. Elige la hora manualmente.'
+                    : 'Ese día no tiene horario de atención configurado (o está bloqueado). Elige la hora manualmente.'}
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <TimeSelect value={inicio} onChange={handleInicioChange} stepMinutes={grilla?.paso ?? 15} aria-label="Hora inicio" />
+                  <TimeSelect value={fin} onChange={(v) => { setFin(v); setError('') }} stepMinutes={grilla?.paso ?? 15} aria-label="Hora fin" />
+                </div>
+              </div>
+            )}
+
+            {inicio && fin && grilla && !grilla.sinHorario && (
+              <p className="text-xs text-muted-foreground pt-1">
+                Termina a las {formatoHora12(fin)} ({duracionMin} min)
+              </p>
+            )}
           </div>
 
           {error && <p className="text-xs text-red-600">{error}</p>}
