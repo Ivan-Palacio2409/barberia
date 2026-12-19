@@ -145,6 +145,36 @@ export async function marcarAsistencia(
   return data as Cita
 }
 
+// Busca si el horario propuesto choca con otra cita activa del mismo día.
+// Dos citas chocan cuando inicio < fin_otra Y fin > inicio_otra.
+// La cita que se está reagendando se excluye (no choca consigo misma).
+// Devuelve la cita que choca, o null si el cupo está libre.
+export async function buscarConflictoCita(
+  fecha: string,
+  hora_inicio: string,
+  hora_fin: string,
+  excluirCitaId: string
+): Promise<{ hora_inicio: string; hora_fin: string } | null> {
+  const supabase = createClient()
+
+  const { data, error } = await supabase
+    .from('citas')
+    .select('hora_inicio, hora_fin')
+    .eq('fecha', fecha)
+    .neq('id', excluirCitaId)
+    .not('estado', 'in', '(cancelada,no_asistio)')
+    .lt('hora_inicio', hora_fin)
+    .gt('hora_fin', hora_inicio)
+    .limit(1)
+
+  if (error) {
+    logger.error('Error al verificar disponibilidad:', error.message)
+    throw error
+  }
+
+  return data && data.length > 0 ? data[0] : null
+}
+
 export async function reprogramarCita(
   id: string,
   fecha: string,

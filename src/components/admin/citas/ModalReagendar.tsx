@@ -2,7 +2,7 @@
 'use client'
 
 import { useState } from 'react'
-import { reprogramarCita } from '@/services/citas'
+import { reprogramarCita, buscarConflictoCita } from '@/services/citas'
 import { avisarClienteCitaModificada } from '@/lib/push/avisar-cliente'
 import { hoyISO } from '@/lib/date-utils'
 import { construirEnlaceWhatsApp, mensajeCitaReagendada } from '@/lib/whatsapp'
@@ -52,7 +52,9 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
 
   function validar(): string {
     if (!fecha) return 'Selecciona una fecha.'
-    if (new Date(fecha) < new Date(new Date().toDateString())) return 'La fecha debe ser hoy o en el futuro.'
+    // Comparar como texto YYYY-MM-DD (mismo formato). Con new Date(fecha) el día se
+    // interpreta en UTC y en Colombia (UTC-5) "hoy" quedaba como "ayer".
+    if (fecha < hoyISO()) return 'La fecha debe ser hoy o en el futuro.'
     if (inicio >= fin) return 'La hora de inicio debe ser anterior a la hora de fin.'
     return ''
   }
@@ -63,6 +65,14 @@ export function ModalReagendar({ cita, onClose, onGuardado }: Props) {
     setError('')
     setGuardando(true)
     try {
+      // Verifica que el cupo esté libre (solo choca con citas activas de otros).
+      const conflicto = await buscarConflictoCita(fecha, inicio + ':00', fin + ':00', cita.id)
+      if (conflicto) {
+        setError(
+          `A esta hora no está disponible: ya hay una cita de ${conflicto.hora_inicio.slice(0, 5)} a ${conflicto.hora_fin.slice(0, 5)}.`,
+        )
+        return
+      }
       await reprogramarCita(cita.id, fecha, inicio + ':00', fin + ':00')
       // Avisa al cliente (campanita + push al celular) del nuevo horario.
       avisarClienteCitaModificada(cita.id, 'reagendada')
