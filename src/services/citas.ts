@@ -190,9 +190,13 @@ export async function getGrillaReagendar(
     throw errorBase
   }
 
-  const paso: number = config.data?.tiempo_descanso_min > 0 ? config.data.tiempo_descanso_min : 15
+  const pasoConfig = Number(
+    (config.data as { tiempo_descanso_min?: number | null } | null)?.tiempo_descanso_min ?? 0
+  )
+  const paso: number = pasoConfig > 0 ? pasoConfig : 15
 
-  const especial = especiales.data?.[0]
+  type FilaHorario = { hora_inicio: string; hora_fin: string; activo?: boolean }
+  const especial = (especiales.data as FilaHorario[] | null)?.[0]
   let jornadas: Jornada[] = []
   if (bloqueados.data && bloqueados.data.length > 0) {
     jornadas = []
@@ -201,14 +205,14 @@ export async function getGrillaReagendar(
       jornadas = [{ inicio: toMin(especial.hora_inicio), fin: toMin(especial.hora_fin) }]
     }
   } else {
-    jornadas = (horarios.data ?? []).map((h) => ({ inicio: toMin(h.hora_inicio), fin: toMin(h.hora_fin) }))
+    jornadas = ((horarios.data ?? []) as FilaHorario[]).map((h) => ({ inicio: toMin(h.hora_inicio), fin: toMin(h.hora_fin) }))
   }
 
   if (jornadas.length === 0) return { paso, opciones: [], sinHorario: true }
 
   // Si es hoy, se descartan las horas que ya pasaron.
   const desdeMin = fecha === hoyISO() ? toMin(horaActualISO()) % (24 * 60) : undefined
-  const ocupados = (citas.data ?? []).map((c) => ({ inicio: toMin(c.hora_inicio), fin: toMin(c.hora_fin) }))
+  const ocupados = ((citas.data ?? []) as FilaHorario[]).map((c) => ({ inicio: toMin(c.hora_inicio), fin: toMin(c.hora_fin) }))
 
   const todas = calcularSlotsDelDia({ jornadas, ocupados: [], duracion: duracionMin, paso, desdeMin })
   const libres = new Set(calcularSlotsDelDia({ jornadas, ocupados, duracion: duracionMin, paso, desdeMin }).map((x) => x.inicio))
